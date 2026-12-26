@@ -1,0 +1,401 @@
+/* 8 SEAL Maths: the pages. Nothing leaves the device. Scores are kept in this browser under keys that start with y8s_. */
+(function () {
+  "use strict";
+  const { SKILLS, LEARN, ALT, fmt, rd, make, makeSet, like, sig, markAll, unreadable, esc } = S8;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $("#app"), over = $("#over");
+  const IN_FRAME = (() => { try { return window.top !== window; } catch (e) { return true; } })(), FILE = location.protocol === "file:";
+  const KEYS = ["results", "set"], mem = {};
+  const load = (k, d) => { try { const s = localStorage.getItem("y8s_" + k); if (s) return JSON.parse(s); } catch (e) { /* storage is off, so use memory */ } return k in mem ? mem[k] : d; };
+  const save = (k, val) => { mem[k] = val; try { localStorage.setItem("y8s_" + k, JSON.stringify(val)); } catch (e) { /* storage is off or full */ } };
+  const list = (k) => { const x = load(k, []); return Array.isArray(x) ? x : []; };
+  const MODE = { sa: "Short answer", mc: "Multiple choice", er: "Extended response" }, CALC = (m) => (m === "sa" ? "No calculator" : "Calculator allowed");
+  const marksTxt = (n) => `${n} mark${n === 1 ? "" : "s"}`, pct = (m, o) => (o ? Math.round(100 * m / o) : 0), ABC = "ABCDEFGH";
+  const lessonName = (id) => { const [t, l] = id.split("."); return COURSE[t - 1].lessons[l - 1]; };
+  /* a place is a lesson such as "1.2", the revision for a whole topic such as "alt-1", or "exam" for the end of year exam */
+  const altOf = (id) => (id === "exam" ? EXAM : /^alt-\d+$/.test(id) ? ALT[id.slice(4)] : null), hashOf = (id) => (altOf(id) ? "#" + id : "#lesson-" + id), nameOf = (id) => (altOf(id) ? altOf(id).name : lessonName(id));
+  const skillsOf = (id) => (id === "exam" ? Object.values(SKILLS).filter((s) => s.topic in EXAM.mc.from).map((s) => s.id) : altOf(id) ? Object.values(SKILLS).filter((s) => s.topic === altOf(id).topic).map((s) => s.id) : LEARN[id].skills);
+  const code = (s) => `${s.topic}.${s.lesson} Skill ${s.n}`;
+  const top = () => window.scrollTo(0, 0);
+  const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
+
+  const header = () => `<header class="top"><div class="wrap"><button class="logo" data-go="#home" aria-label="Home">8</button><div class="ttl"><b>8 SEAL Maths</b><span>Topics, lessons and skills</span></div><button class="hbtn" data-go="#scores">My results</button></div></header>`;
+  const keep = (h) => h.replace(/<\/i> = (?=[\d\u2212-])/g, "</i>&nbsp;=&nbsp;"); /* do not split "x = 10" over two lines */
+  const page = (html) => { app.innerHTML = header() + keep(`<main class="wrap">${html}</main>`); top(); };
+
+  /* ---------- scores ---------- */
+  const forSkill = (id) => list("results").filter((r) => r.s === id);
+  const total = (R) => R.reduce((a, r) => [a[0] + r.m, a[1] + r.of], [0, 0]);
+  const skillPct = (id) => { const [m, o] = total(forSkill(id).slice(-15)); return o ? pct(m, o) : null; };
+  function growth(id) { const R = forSkill(id); if (R.length < 8) return null; const h = Math.min(10, Math.floor(R.length / 2)), a = total(R.slice(0, h)), b = total(R.slice(-h)); return [pct(...a), pct(...b)]; }
+  /* what to do next: a new skill, then the weakest skill, then mixed practice */
+  function nextStep(lesson) {
+    const L = skillsOf(lesson), fresh = L.find((s) => forSkill(s).length < 4), low = L.filter((s) => forSkill(s).length >= 4).map((s) => [skillPct(s), s]).sort((a, b) => a[0] - b[0])[0];
+    if (low && low[0] < 60) return { skill: low[1], why: `Your recent score on this skill is ${low[0]}%. Read the key rule again, then try some more questions.` };
+    if (fresh) return { skill: fresh, why: forSkill(fresh).length ? "You have made a start on this skill. Do a few more questions." : "You have not tried this skill yet." };
+    if (low[0] < 85) return { skill: low[1], why: `This is your lowest recent score here, at ${low[0]}%. A few more questions will help.` };
+    return { mixed: true, why: "You are scoring well on every skill here. Mixed practice checks that you can choose the right method." };
+  }
+  const nextCard = (lesson) => { const n = nextStep(lesson); return `<div class="card next"><h2>What to practise next</h2><p><b>${n.mixed ? "Mixed practice" : SKILLS[n.skill].name}</b><br>${n.why}</p><button class="go navy" data-choose="${n.mixed ? "" : n.skill}" data-lesson="${lesson}">Practise this</button></div>`; };
+
+  /* ---------- results board at the top of My results: every mark so far, without and with a calculator, then the same for each topic ---------- */
+  const noCalc = (r) => (SKILLS[r.s].sa || []).some((g) => (typeof g === "string" ? g : g.id) === r.t);
+  function board() {
+    const R = list("results").filter((r) => SKILLS[r.s]), two = (L) => [L.filter(noCalc), L.filter((r) => !noCalc(r))].map(total), W = ["No calculator", "Calculator"], C = 2 * Math.PI * 40;
+    const ring = ([m, o], i) => `<div class="ring"><svg viewBox="0 0 100 100" role="img" aria-label="${W[i]}: ${o ? `${pct(m, o)}%` : "not tried yet"}"><circle cx="50" cy="50" r="40"/>${m ? `<circle class="c${i}" cx="50" cy="50" r="40" stroke-dasharray="${(C * m / o).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 50 50)"/>` : ""}<text x="50" y="${o ? 58 : 54}" class="${o ? (m === o ? "p f" : "p") : "n"}">${o ? `${pct(m, o)}%` : "Not tried"}</text></svg><b>${W[i]}</b><small>${o ? `${fmt(m)} of ${marksTxt(o)}` : "Not tried yet"}</small></div>`;
+    const row = ([m, o], i) => `<div class="brow"><span class="track" aria-hidden="true"><i class="c${i}" style="width:${pct(m, o)}%"></i></span><span class="val"><span class="sr">${W[i]}: </span>${o ? `<b>${pct(m, o)}%</b> ${fmt(m)}/${fmt(o)}` : "Not tried yet"}</span></div>`;
+    const by = `<p class="keyc" aria-hidden="true"><i class="c0"></i>No calculator <i class="c1"></i>Calculator</p>${COURSE.map((t) => `<div class="btop"><b>${t.n}. ${t.name}</b>${two(R.filter((r) => SKILLS[r.s].topic === t.n)).map(row).join("")}</div>`).join("")}`;
+    return `<section class="card board full"><h2>Your results so far</h2><div class="rings">${two(R).map(ring).join("")}</div><div class="by"><h3>By topic</h3>${by}</div></section>`;
+  }
+
+  /* ---------- home ---------- */
+  function home() {
+    const s = load("set", null);
+    page(`<h1 class="page">Choose a topic</h1><p class="lead">Each topic has lessons, and each lesson has key skills.</p>
+      ${s && !s.done ? `<div class="card next"><h2>Finish your last set</h2><p>${s.title}. You are up to question ${s.i + 1} of ${s.items.length}.</p><button class="go navy" data-go="#quiz">Keep going</button></div>` : ""}
+      ${COURSE.map((t) => { const n = t.lessons.filter((l, i) => LEARN[`${t.n}.${i + 1}`]).length; return `<details class="fold"><summary><span class="badge">${t.n}</span><span>${t.name}</span>${n ? "" : `<span class="pill">Coming soon</span>`}</summary><div class="in">${t.lessons.map((l, i) => { const id = `${t.n}.${i + 1}`; return LEARN[id] ? `<button class="lrow on" data-go="#lesson-${id}"><span class="t">Lesson ${i + 1}: ${l}</span><span class="pill y">Open</span></button>` : `<div class="lrow off"><span class="t">Lesson ${i + 1}: ${l}</span><span class="pill">Coming soon</span></div>`; }).join("")}${ALT[t.n] ? `<button class="lrow on" data-go="#alt-${t.n}"><span class="t">${ALT[t.n].name}</span><span class="pill y">Open</span></button>` : `<div class="lrow off"><span class="t">${t.n === 7 ? "Topic review" : `ALT ${t.n} revision`}</span><span class="pill">Coming soon</span></div>`}</div></details>`; }).join("")}
+      <h2 class="sec">End of year exam<small>Revision for Topics 1 to 6 together.</small></h2><button class="tile dark" style="width:100%" data-go="#exam"><b>Practice end of year exam</b><span class="d">A full practice exam, mixed revision and links to each topic.</span></button>
+      ${IN_FRAME || FILE ? `<button class="lrow on" data-go="#preview" style="margin-top:14px"><span class="t">Teacher: preview every question type<br><small>Students will not see this button once the site is online.</small></span><span class="pill y">Open</span></button>` : ""}
+      <footer>Your scores are saved in this browser only. No one else can see them.</footer>`);
+  }
+
+  /* ---------- lesson ---------- */
+  const videoHTML = (skill) => (window.VIDEOS ? VIDEOS.list : []).filter((x) => x.skill === skill && /^[\w-]{11}$/.test(x.id) && (x.approved || VIDEOS.showPending)).map((x) => {
+    const url = `https://www.youtube.com/watch?v=${x.id}`, note = x.approved ? "" : `<b>Waiting for teacher approval.</b> `;
+    return `<div class="vid">${IN_FRAME || FILE ? `<a class="play" href="${url}" target="_blank" rel="noopener"><span><b>${esc(x.title)}</b><small>Press to watch on YouTube.</small></span></a><p>${note}Once the site is online, the video plays here on the page.</p>` : `<button class="play" data-video="${x.id}" data-title="${esc(x.title)}"><span><b>${esc(x.title)}</b><small>Press to play. This loads the video from YouTube.</small></span></button><p>${note}Video not working? <a href="${url}" target="_blank" rel="noopener">Watch on YouTube</a>.</p>`}</div>`;
+  }).join("");
+  /* one row for each skill: open it for the rule, worked example and video, or press Practise */
+  function skillRow(s, id) {
+    const S = SKILLS[s], k = LEARN[id].know.find((x) => x.skill === s), p = skillPct(s);
+    return `<div class="skill"><details class="fold" id="learn-${s}"><summary><span class="badge">${S.n}</span><span class="nm">${S.name}<small>${S.enrich ? `<span class="pill n">Enrichment</span> ` : ""}${p === null ? "Not tried yet" : `<span class="pill g">Recent score: ${p}%</span>`}</small></span></summary><div class="in">
+      <p class="does">${S.does}</p>${k ? `<div class="rule"><h3>Key rule</h3>${k.rule.map((r) => `<p>${r}</p>`).join("")}${k.fig ? k.fig() : ""}</div>
+      <div class="eg"><h3>Worked example</h3><p>${k.eg.q}</p>${k.eg.fig ? k.eg.fig() : ""}${k.eg.s.map(([w, m]) => `<div class="stepr"><span class="w">${w}</span><span class="m">${S8.steps(m)}</span></div>`).join("")}</div>` : ""}
+      ${videoHTML(s)}<button class="go" data-choose="${s}" data-lesson="${id}">Practise this skill</button></div></details><button class="prac" data-choose="${s}" data-lesson="${id}" aria-label="Practise ${S.name.replace(/<[^>]+>/g, "").replace(/"/g, "&quot;")}">Practise</button></div>`;
+  }
+  const tile = (s, id) => { const S = SKILLS[s], p = skillPct(s); return `<button class="tile" data-choose="${s}" data-lesson="${id}"><span><span class="pill y">${altOf(id) ? `Lesson ${S.lesson}, skill ${S.n}` : `Skill ${S.n}`}</span>${S.enrich ? ` <span class="pill n">Enrichment</span>` : ""}</span><b>${S.name}</b><span class="d">${S.does}</span><span class="f">${p === null ? `<span class="pill">Not tried yet</span>` : `<span class="pill g">Recent score: ${p}%</span>`}</span></button>`; };
+  function lesson(id) {
+    const L = LEARN[id]; if (!L) return home(); const [t, l] = id.split(".");
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">Lesson ${l}: ${lessonName(id)}</h1><p class="lead">Topic ${t}: ${COURSE[t - 1].name}</p>
+      <h2 class="sec" id="p-skills">Key skills<small>Open a skill for its key rule${L.skills.some(videoHTML) ? ", worked example and video" : " and worked example"}. Start there if you were away.</small></h2>
+      ${L.skills.map((s) => skillRow(s, id)).join("")}
+      <h2 class="sec" id="p-mixed">Mixed practice<small>${L.skills.length === 2 ? "Both" : `All ${L.skills.length}`} skills together. You choose the method.</small></h2>
+      <button class="tile dark" style="width:100%" data-choose="" data-lesson="${id}"><b>Mixed practice for Lesson ${l}</b><span class="d">${t === "7" ? `If you choose "A mix", no calculator questions come first, then calculator questions.` : `Set out like an ALT if you choose "A mix": no calculator first, then calculator.`}</span></button>${L.review ? `<button class="tile" style="width:100%;margin-top:12px" data-choose="" data-lesson="${id}" data-review="1"><b>Review of Lessons ${L.review[0].split(".")[1]} to ${L.review[L.review.length - 1].split(".")[1]}</b><span class="d">Mixed questions from every skill in those lessons.</span></button>` : ""}<div class="acts" style="margin-top:12px"><button class="go line" data-sheet="${id}">Print a worksheet</button></div>
+      <h2 class="sec">Your progress</h2>${nextCard(id)}`);
+  }
+
+  /* ---------- choose a set ---------- */
+  const COUNTS = { sa: [5, 10, 20], mc: [5, 10, 20], er: [1, 2, 4], mix: [5, 10, 20] };
+  const build = (skills, mode, n, exam) => { if (exam && mode === "mix") { const er = Math.round(n * 0.4), seen = new Set(); return [...makeSet(skills, "mc", n - er, seen), ...makeSet(skills, "er", er, seen)]; } if (mode !== "mix") return makeSet(skills, mode, n); const er = Math.max(1, Math.round(n / 10)), sa = Math.ceil((n - er) / 2), seen = new Set(); return [...makeSet(skills, "sa", sa, seen), ...makeSet(skills, "mc", n - er - sa, seen), ...makeSet(skills, "er", er, seen)]; };
+  function chooser(lessonId, skill, print, custom) {
+    const from = document.activeElement, exam = lessonId === "exam"; let mode = exam ? "mix" : "sa", k = 1; const name = custom ? custom.title : skill ? SKILLS[skill].name : `Mixed practice: ${nameOf(lessonId)}`, skills = custom ? custom.skills : skill ? [skill] : skillsOf(lessonId);
+    const close = () => { over.innerHTML = ""; document.removeEventListener("keydown", key); if (from && from.isConnected) from.focus(); };
+    const key = (e) => { if (e.key === "Escape") close(); };
+    const draw = (focus) => {
+      over.innerHTML = `<div class="shade"><div class="sheet" role="dialog" aria-modal="true" aria-label="Choose your questions"><h2>${print ? "Print a worksheet" : name}</h2>
+        ${print ? `<div class="lbl">Skill</div><div class="modes"><select id="pskill" class="go line"><option value="">All skills</option>${skillsOf(lessonId).map((s) => `<option value="${s}" ${s === skill ? "selected" : ""}>${SKILLS[s].name}</option>`).join("")}</select></div>` : ""}
+        <div class="lbl">Type of question</div><div class="modes">${[["sa", "Short answer", "No calculator"], ["mc", "Multiple choice", "Calculator allowed"], ["er", "Extended response", "Calculator allowed"], ["mix", "A mix", exam ? "Multiple choice, then extended response" : "No calculator first, then calculator"]].filter(([m]) => !(exam && m === "sa")).map(([m, a, b]) => `<button class="mode" data-m="${m}" aria-pressed="${m === mode}"><b>${a}</b><span>${b}</span></button>`).join("")}</div>
+        <div class="lbl">Number of questions</div><div class="seg">${COUNTS[mode].map((n, i) => `<button data-n="${i}" aria-pressed="${i === k}">${n}</button>`).join("")}</div>
+        <div class="acts"><button class="go line" data-x>Cancel</button><button class="go" data-start>${print ? "Print" : "Start"}</button></div>${print ? "" : `<button class="go line pset" data-print>Print this set</button>`}<p class="pnote">${print ? "Prints" : "Printing gives"} new questions each time, with worked solutions on separate pages at the end.</p></div></div>`;
+      const f = $(focus || "[data-start]", over); if (f) f.focus();
+    };
+    over.onclick = (e) => {
+      const b = e.target.closest("button"); if (e.target.classList.contains("shade") || (b && "x" in b.dataset)) return close(); if (!b) return;
+      if (b.dataset.m) { mode = b.dataset.m; draw(`[data-m=${mode}]`); } else if (b.dataset.n) { k = +b.dataset.n; draw(`[data-n="${k}"]`); } else if ("start" in b.dataset || "print" in b.dataset) { const n = COUNTS[mode][k]; if (print) { skill = $("#pskill", over).value; const S = skill ? [skill] : skillsOf(lessonId); close(); return printSet(lessonId, skill ? SKILLS[skill].name : "Mixed practice", build(S, mode, n, exam)); } if ("print" in b.dataset) { close(); return printSet(lessonId, custom || skill ? name : "Mixed practice", build(skills, mode, n, exam)); } close(); begin({ lesson: lessonId, skills, title: name }, build(skills, mode, n, exam)); }
+    };
+    over.onchange = (e) => { if (e.target.id === "pskill") skill = e.target.value; };
+    document.addEventListener("keydown", key); draw();
+  }
+  function begin(info, qs) { save("set", Object.assign({}, info, { items: qs.map((q) => [q.skill, q.type, q.seed]), ans: qs.map(() => []), res: qs.map(() => null), i: 0, done: false })); go("#quiz"); }
+
+  /* ---------- the quiz ---------- */
+  let set = null, Q = [];
+  function quiz() {
+    set = load("set", null); try { Q = set.items.map((x) => make(...x)); } catch (e) { Q = []; } if (!set || !Q.length || Q.some((q) => !q)) return go("#home"); if (set.done) return results(); if (set.exam && set.wait) return gate(); showQ();
+  }
+  const store = () => save("set", set), scored = (r) => r && r.every((x) => x.m !== null), sumM = (r) => r.reduce((a, x) => a + (x.m || 0), 0);
+  const KEYPAD = { pm: ["±", "√", "/"], ex: ["√"], surd: ["√", "/", "(", ")", "+", "\u2212"], alg: ["^", "/", "(", ")", "\u2212"], pf: ["^", "×"], sci: ["×10^", "\u2212"] }, KEYNAME = { "±": "plus or minus", "√": "square root", "/": "fraction bar", "^": "exponent", "(": "open bracket", ")": "close bracket", "+": "plus", "\u2212": "minus", "×": "times", "×10^": "times 10 to the power of" };
+  /* show a typed answer set out as maths, so students can check what they have typed */
+  function seen(a, p) {
+    const kind = p.kind, own = S8.KINDS[kind]; if (own) { const h = own.seen(p, a); return h ? `Reads as <b>${h}</b>` : ""; }
+    let s = String(a || "").trim(); const rel = kind === "rr" || kind === "rule"; if (!(rel ? /[\^√/]|[a-z]_?(0|n|\(n)/i : /[\^√/]/).test(s)) return "";
+    if (rel) s = s.replace(/[{}]/g, "").replace(/([a-z])_?\(?n ?\+ ?1\)?(?= ?=)/gi, "$1\ue003").replace(/([a-z])_?n(?![a-z])/gi, "$1\ue002").replace(/([a-z])_?0(?= ?=)/gi, "$1\ue001"); let h = esc(s).replace(/-/g, "\u2212").replace(/\*/g, "×").replace(/([a-z])(?![a-z])/gi, (z, c) => (c === "x" && /\dx\s*\d/.test(s) ? "×" : S8.v(c)));
+    h = h.replace(/\^\(([^()]*)\)?/g, "<sup>$1</sup>").replace(/\^(\u2212?\d*)/g, "<sup>$1</sup>").replace(/√\((\d+)\)|√(\d+)/g, (z, m, n) => S8.root2(m || n)); let d = 0, cut = -1, tag = false, many = 0;
+    for (let i = 0; i < h.length; i++) { const c = h[i]; if (c === "<") { tag = true; if (h.startsWith("<sup", i)) d++; if (h.startsWith("</sup", i)) d--; } if (!tag) { if (c === "(") d++; if (c === ")") d--; if (c === "/" && !d) { many++; cut = i; } } if (c === ">") tag = false; }
+    const bare = (x) => (/^\([^()]*\)$/.test(x.trim()) ? x.trim().slice(1, -1) : x); if (many === 1 && !rel && !/ [+\u2212] /.test(h.replace(/\([^()]*\)/g, ""))) h = S8.frac(bare(h.slice(0, cut)), bare(h.slice(cut + 1)) || "&nbsp;"); return `Reads as <b>${h.replace(/\ue001/g, "<sub>0</sub>").replace(/\ue002/g, "<sub>n</sub>").replace(/\ue003/g, "<sub>n+1</sub>")}</b>`;
+  }
+  function partHTML(q, p, k, a, r) {
+    const dis = r ? "disabled" : ""; let h = "";
+    if (p.kind === "mc" || p.kind === "sel") h = `<div class="${p.kind === "mc" ? "opts" : "chips"}" role="group">${p.opts.map((o, i) => { const t = p.kind === "mc" ? o.t : o, cls = r ? (i === p.c ? "right" : i === a ? "wrong" : "") : i === a ? "sel" : ""; return `<button class="opt ${cls}" ${dis} aria-pressed="${i === a}" data-p="${k}" data-o="${i}">${p.kind === "mc" ? `<span class="L">${ABC[i]}</span>` : ""}<span>${t}</span>${r && i === p.c ? `<span class="tag">Correct</span>` : r && i === a ? `<span class="tag">Your answer</span>` : ""}</button>`; }).join("")}</div>`;
+    else if (p.kind === "draw") h = drawHTML(p, k, a, r);
+    else if (p.kind === "fill") h = S8.fill.html(p, a, k, r);
+    else if (p.kind === "txt") h = `<textarea data-p="${k}" ${dis} aria-label="Your answer${p.label ? " to part " + p.label : ""}" placeholder="Type your answer here, or write it in your book.">${esc(a || "")}</textarea>`;
+    else {
+      const cls = r ? (r[k].m === p.marks ? "right" : r[k].m ? "part" : "wrong") : ""; h = `<div class="box ${cls}">${p.kind === "pm" ? `<span class="u">${S8.v(p.x || "x")} =</span>` : p.pre ? `<span class="u">${p.pre}</span>` : ""}<input data-p="${k}" ${dis} value="${esc(a || "")}" autocomplete="off" autocapitalize="off" spellcheck="false" ${p.kind === "num" && !p.full ? 'inputmode="decimal"' : ""} aria-label="Your answer${p.label ? " to part " + p.label : ""}">${p.unit ? `<span class="u">${p.unit}</span>` : ""}</div>`;
+      const pad = S8.KINDS[p.kind] ? S8.KINDS[p.kind].keys(p) : p.full ? ["\u2212", "/"] : p.kind === "rr" ? [p.L + "0 = ", ", ", p.L + "n+1 = ", p.L + "n", "\u2212", "×"] : p.kind === "rule" ? ["^", "/", "×", "\u2212", ...(p.root ? ["√"] : []), "(", ")"] : KEYPAD[p.kind];
+      if (!r && pad) h += `<div class="keys" aria-label="Symbols">${pad.map((c) => `<button data-key="${c}" data-for="${k}" aria-label="${KEYNAME[c] || c}">${{ "^": "x<sup>□</sup>", "×10^": "× 10<sup>□</sup>" }[c] || c.replace(/^([A-Z])(0|n\+1|n)/, "$1<sub>$2</sub>")}</button>`).join("")}</div>${p.kind === "ex" || p.kind === "pm" ? "" : `<p class="seen" id="see${k}">${seen(a, p)}</p>`}`;
+    }
+    if (r) h += afterHTML(q, p, k, r[k], a);
+    return `<div class="part ${q.parts.length === 1 ? "solo" : ""}">${p.label || p.prompt ? `<div class="pp">${p.label ? `<b>${p.label}</b>` : ""}<span class="x">${p.prompt}</span>${q.parts.length > 1 ? `<span class="mk">${marksTxt(p.marks)}</span>` : ""}</div>` : ""}${ask(q, p)}${h}<div class="warn" id="w${k}" hidden></div></div>`;
+  }
+  /* the form that the answer must be in, when the question does not say it */
+  const ansOf = (p) => p.right + (p.alt ? " or " + p.alt : "");
+  const ask = (q, p) => { const f = p.kind === "draw" ? S8.sketch.hint(p) : S8.form(q, p); return f ? `<p class="ask">${f}</p>` : ""; };
+  /* ---------- graphs drawn on the screen ---------- */
+  let pen = {}; const penOf = (k) => { if (pen.i !== set.i || pen.id !== set.items[set.i].join()) pen = { i: set.i, id: set.items[set.i].join() }; return (pen[k] = pen[k] || { past: [] }); };
+  function drawHTML(p, k, a, r) {
+    const z = r ? {} : penOf(k); if (r) return `<div class="draw">${S8.sketch.svg(p, a, { show: 1 })}${r[k].m === p.marks || r[k].none ? "" : `<p class="lead">The correct graph is drawn in green.</p>`}</div>`;
+    const btn = (d, t, n) => `<button data-pen="${d}" data-for="${k}" aria-label="${n}">${t}</button>`;
+    return `<div class="draw" data-draw="${k}">${S8.sketch.svg(p, a, { live: 1, sel: z.sel })}<p class="seen" id="say${k}" aria-live="polite">${S8.sketch.words(p, a)}</p><div class="keys">${p.mode === "bars" ? "" : btn("left", "←", "Move the chosen point left") + btn("right", "→", "Move the chosen point right")}${p.mode === "box" ? "" : btn("up", "↑", "Move up one step") + btn("down", "↓", "Move down one step")}${p.mode === "box" ? `<button data-pen="out" data-for="${k}" aria-pressed="${!!z.out}">Outlier</button>` : ""}${btn("undo", "Undo", "Undo")}${btn("clear", "Clear", "Clear the graph")}</div></div>`;
+  }
+  /* save a drawing and show it */
+  function setDraw(k, a, keepPast) {
+    const p = Q[set.i].parts[k], z = penOf(k), old = set.ans[set.i][k] || ""; if (a !== old) { if (!keepPast) z.past.push(old); set.ans[set.i][k] = a; store(); }
+    const b = $(`[data-draw="${k}"]`); $(".dl", b).innerHTML = S8.sketch.layer(p, a, z.sel); $("#say" + k).textContent = S8.sketch.words(p, a); $("#w" + k).hidden = true;
+  }
+  const at = (e) => { const x = e.target.closest ? e.target.closest("svg.live") : null; if (!x || !set) return null; const c = x.getBoundingClientRect(), v = x.viewBox.baseVal, k = +x.closest("[data-draw]").dataset.draw, t = e.touches ? e.touches[0] : e; return { k, p: Q[set.i].parts[k], x, q: { x: (t.clientX - c.left) * v.width / c.width, y: (t.clientY - c.top) * v.height / c.height } }; };
+  let drag = null; const grab = (z) => { const n = penOf(z.k), d = S8.sketch.down(z.p, set.ans[set.i][z.k] || "", z.q, n.out); return d && !d.fresh && d.sel !== undefined && z.p.mode !== "bars" ? d : null; };
+  /* a finger on a point moves the point. A finger anywhere else can still scroll the page, and a tap adds a point */
+  app.addEventListener("touchstart", (e) => { const z = at(e); if (z && grab(z)) e.preventDefault(); }, { passive: false });
+  app.addEventListener("pointerdown", (e) => { const z = at(e); if (!z) return; const d = grab(z); drag = { k: z.k, id: e.pointerId, x: e.clientX, y: e.clientY, sel: d ? d.sel : undefined, was: set.ans[set.i][z.k] || "" }; if (d && z.x.setPointerCapture) z.x.setPointerCapture(e.pointerId); });
+  app.addEventListener("pointermove", (e) => { if (!drag || drag.sel === undefined || drag.id !== e.pointerId || (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5)) return; const z = at(e); drag.on = true; penOf(drag.k).sel = drag.sel; if (z && z.k === drag.k) setDraw(z.k, S8.sketch.move(z.p, set.ans[set.i][z.k], drag.sel, z.q), true); });
+  app.addEventListener("pointerup", (e) => {
+    const g = drag; drag = null; if (!g || g.id !== e.pointerId) return; const z = at(e), n = penOf(g.k); if (g.on) { if (set.ans[set.i][g.k] !== g.was) n.past.push(g.was); return; }
+    if (!z || z.k !== g.k || Math.hypot(e.clientX - g.x, e.clientY - g.y) > 12) return; const d = S8.sketch.down(z.p, set.ans[set.i][z.k] || "", z.q, n.out, true); if (!d) return; n.sel = d.sel; setDraw(z.k, d.a); if (d.msg) { const w = $("#w" + z.k); w.textContent = d.msg; w.hidden = false; }
+  });
+  app.addEventListener("pointercancel", () => { drag = null; });
+  function penKey(d, k) {
+    const p = Q[set.i].parts[k], z = penOf(k), a = set.ans[set.i][k] || ""; if (d === "out") { z.out = !z.out; $(`[data-pen="out"][data-for="${k}"]`).setAttribute("aria-pressed", z.out); return; }
+    if (d === "undo") { if (z.past.length) { const b = z.past.pop(); z.sel = undefined; setDraw(k, b, true); } else if (a) { z.sel = undefined; setDraw(k, S8.sketch.last(p, a), true); } return; } if (d === "clear") { z.sel = undefined; return setDraw(k, ""); }
+    if (z.sel === undefined || !a) { const w = $("#w" + k); w.textContent = p.mode === "bars" ? "Tap a column first. Then use the arrows to change its height." : "Tap a point first. Then use the arrows to move it."; w.hidden = false; return; }
+    setDraw(k, S8.sketch.nudge(p, a, z.sel, d === "left" ? -1 : d === "right" ? 1 : 0, d === "up" ? 1 : d === "down" ? -1 : 0));
+  }
+  const outOf = (m, of) => `${m} out of ${marksTxt(of)}`;
+  /* the total for a question, then a similar question to practise if any marks were lost */
+  const simNote = (i) => { const d = (set.redone || {})[i]; return d ? `<small class="${d === "right" ? "ok" : ""}">${d === "right" ? "✓ You got full marks on a similar question." : "You have tried a similar question, but did not get full marks yet."}</small>` : ""; };
+  function totalHTML(q, i) {
+    const r = set.res[i]; if (!scored(r)) return ""; const m = sumM(r), full = m === q.marks;
+    return `${q.parts.length > 1 || q.parts[0].kind === "txt" ? `<div class="tot" role="status"><span>${q.parts.length > 1 ? "Total for this question" : "Your marks"}</span><b>${outOf(m, q.marks)}</b></div>` : ""}${full ? "" : `<div class="simbox"><b>Practise this kind of question</b><p>Read the worked solution, then try one with new numbers.${set.sub ? "" : " Your score for this set stays the same."}</p>${simNote(i)}<button class="go line" data-sim="${i}">${set.sub || (set.redone || {})[i] ? "Practise another similar question" : "Practise a similar question"}</button></div>`}`;
+  }
+  const solHTML = (p) => `<div class="sol"><b class="h">${p.kind === "txt" ? "Example of a full answer" : "Worked solution"}</b>${p.kind === "txt" ? S8.lines([p.model]) : (p.kind === "fill" ? S8.fill.show(p, true) : "") + S8.lines(p.sol)}</div>`;
+  function afterHTML(q, p, k, r, a) {
+    if (p.kind === "txt") return solHTML(p) + `<div class="self"><b>Compare your answer. How many marks do you give yourself?</b><div class="seg">${Array.from({ length: p.marks + 1 }, (x, i) => `<button data-self="${i}" data-p="${k}" data-q="${Q.indexOf(q)}" aria-pressed="${r.m === i}">${i}</button>`).join("")}</div></div>`;
+    const msg = r.follow ? `Your answer follows correctly from your answer to part ${r.follow.join(" and ")}, so you get the marks. The answer is ${ansOf(p)}.` : r.m === p.marks ? "" : `${r.msg ? r.msg + " " : ""}${p.kind === "fill" ? "The completed " + (p.rows ? "table" : "diagram") + " is below." : p.kind === "draw" ? (p.mode === "bars" ? "The columns should have " : "The answer is ") + p.right + "." : `The answer is ${p.kind === "mc" ? ABC[p.c] : ansOf(p)}.`}`;
+    return `<div class="fb ${r.m === p.marks ? "g" : r.m ? "y" : "b"}"><div class="fbh"><span>${r.m === p.marks ? "Correct" : r.m ? "Partly correct" : r.none ? "No answer given" : "Not correct"}</span><span>${outOf(r.m, p.marks)}</span></div>${msg ? `<small>${msg}</small>` : ""}</div>${solHTML(p)}`;
+  }
+  function showQ(stay) {
+    const i = set.i, q = Q[i], r = set.res[i], n = Q.length, y = window.scrollY, all = scored(r), last = i === n - 1;
+    app.innerHTML = keep(`<div class="qbar"><div class="wrap"><div class="m"><b>${set.sub && n === 1 ? "Similar question" : `${set.sub ? "Similar question" : "Question"} ${i + 1} of ${n}`}</b><span${set.exam ? ` id="clock" role="timer"` : ""}>${set.title}</span></div><button class="hbtn" data-go="${hashOf(set.lesson)}">Save and exit</button></div></div><div class="prog" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}"><i style="width:${100 * (i + (r ? 1 : 0)) / n}%"></i></div>
+      <main class="wrap"><div class="qcard"><div class="qhead"><span class="pill ${q.mode === "sa" ? "y" : "n"}">${CALC(q.mode)}</span><span class="mk">${marksTxt(q.marks)}</span></div><div class="stem">${q.stim}</div>${q.fig}${q.parts.map((p, k) => partHTML(q, p, k, set.ans[i][k], r)).join("")}${set.exam ? "" : totalHTML(q, i)}
+      <div class="acts wrapx">${set.exam ? `<button class="go line" id="prev" ${i === 0 || i === set.split ? "disabled" : ""}>Previous</button><button class="go" id="enext">${i === set.split - 1 ? "Finish Part A" : last ? `Finish the practice ${paper()}` : "Next question"}</button>` : r ? `<button class="go" id="next" ${all ? "" : "disabled"}>${last ? (set.sub ? (set.sub.root.done ? "Back to my results" : `Back to question ${set.sub.root.i + 1}`) : "See my results") : "Next question"}</button>` : `<button class="go line" id="show">Show solution</button><button class="go" id="check">Check answer</button>`}</div>${r && !all ? `<p class="lead" style="margin:10px 0 0">Give yourself marks for your written answer, then go on.</p>` : ""}</div>${set.exam ? examNav() : ""}</main>`); if (set.exam) tick();
+    if (stay) window.scrollTo(0, y); else { top(); }
+  }
+  const answered = (a) => a !== undefined && String(a).trim() !== "";
+  function check(force) {
+    const i = set.i, q = Q[i], A = set.ans[i]; if (set.res[i]) return; let bad = false;
+    q.parts.forEach((p, k) => { const w = $("#w" + k), m = force ? "" : unreadable(p, A[k]); w.textContent = m; w.hidden = !m; if (m) bad = true; }); if (bad) return;
+    if (!force) { const miss = q.parts.map((p, k) => (p.kind !== "txt" && !answered(A[k]) ? k : -1)).filter((k) => k >= 0); if (miss.length) { const w = $("#w" + miss[0]); w.textContent = "Answer this part first. If you are stuck, press Show solution."; w.hidden = false; w.scrollIntoView({ block: "center" }); return; } }
+    set.res[i] = markAll(q, A); if (scored(set.res[i])) log(i); store(); showQ(true); const n = $(".fb, .self"); if (n) n.scrollIntoView({ block: "nearest" });
+  }
+  function log(i) { const q = Q[i], R = list("results").filter((r) => !(r.set === set.id0 && r.k === i && set.id0)); if (!set.id0) set.id0 = Date.now(); const L = R.filter((r) => !(r.set === set.id0 && r.k === i)); L.push({ d: Date.now(), s: q.skill, t: q.type, m: sumM(set.res[i]), of: q.marks, set: set.id0, k: i }); save("results", L.slice(-3000)); }
+
+  function results() {
+    const by = {}; let m = 0, o = 0; Q.forEach((q, i) => { const x = sumM(set.res[i] || []); m += x; o += q.marks; const b = by[q.skill] = by[q.skill] || [0, 0]; b[0] += x; b[1] += q.marks; }); const ex = set.lesson === "exam"; const lost = Q.map((q, i) => i).filter((i) => scored(set.res[i]) && sumM(set.res[i]) < Q[i].marks);
+    const todo = Q.map((q, i) => i).filter((i) => !scored(set.res[i])); page(`<div class="score"><div class="big">${m} out of ${o}</div><p>${todo.length ? `So far, on ${set.title}` : `${pct(m, o)}% on ${set.title}`}</p></div><div class="acts wrapx prow"><button class="go line" data-work="mine">Print my answers and marks</button><button class="go line" data-work="blank">Print a blank copy</button></div>${set.exam ? examSum() : ""}${todo.length ? `<div class="card next" style="margin-top:12px"><h2>Mark your written answers</h2><p>${todo.length === 1 ? `Question ${todo[0] + 1} has` : `Questions ${todo.map((i) => i + 1).join(", ").replace(/, (\d+)$/, " and $1")} have`} a written part. Open ${todo.length === 1 ? "it" : "each one"} below, compare your answer with the full answer, and give yourself marks.</p></div>` : ""}
+      ${ex ? topicScores() : Object.keys(by).length > 1 ? `<h2 class="sec">Your score for each skill</h2><div class="card">${Object.entries(by).sort((a, b) => SKILLS[a[0]].lesson - SKILLS[b[0]].lesson || SKILLS[a[0]].n - SKILLS[b[0]].n).map(([s, b]) => `<div class="srow"><div class="h"><b>${SKILLS[s].name}</b><span>${b[0]} out of ${b[1]}</span></div><div class="bar"><i style="width:${pct(...b)}%"></i></div></div>`).join("")}</div>` : ""}
+      ${lost.length ? `<h2 class="sec">Practise similar questions<small>You did not get full marks on ${lost.length === 1 ? "this question" : `these ${lost.length} questions`}. Try new ones of the same kind. Your score for this set stays the same.</small></h2><div class="card">${lost.map((i) => `<div class="simrow"><div><b>Question ${i + 1}: ${SKILLS[Q[i].skill].name}</b>${simNote(i)}</div><button class="go line" data-sim="${i}">${(set.redone || {})[i] ? "Try another" : "Try one"}</button></div>`).join("")}</div>${lost.length > 1 ? `<button class="go" style="margin-top:12px" data-sim="${lost.join(",")}">Try all ${lost.length}</button>` : ""}` : `${todo.length ? "" : `<p class="lead" style="margin-top:14px">Full marks. Well done.</p>`}`}
+      <h2 class="sec">Every question</h2>${Q.map((q, i) => { const x = sumM(set.res[i] || []), full = x === q.marks, sc = scored(set.res[i]); return `<details class="fold"><summary><span class="badge">${i + 1}</span><span>${SKILLS[q.skill].name}</span><span class="pill ${!sc ? "y" : full ? "g" : "b"}">${sc ? `${x} out of ${q.marks}` : "Mark your answer"}</span></summary><div class="in"><div class="stem" style="margin-top:10px">${q.stim}</div>${q.fig}${q.parts.map((p, k) => partHTML(q, p, k, set.ans[i][k], set.res[i])).join("")}<div class="acts"><button class="go line" data-sim="${i}">Practise a similar question</button></div></div></details>`; }).join("")}
+      ${ex ? "" : `<h2 class="sec">Your progress</h2>${nextCard(set.lesson)}`}<div class="acts"><button class="go line" data-go="${hashOf(set.lesson)}">${altOf(set.lesson) ? `Back to ${nameOf(set.lesson)}` : "Back to the lesson"}</button></div>`);
+  }
+  /* ---------- ALT revision and the practice ALT ---------- */
+  /* skills not tried yet come first, then the lowest recent scores */
+  const weakest = (id) => S8.shuffle(skillsOf(id)).map((s) => [forSkill(s).length < 4 ? -1 : skillPct(s), s]).sort((a, b) => a[0] - b[0]).slice(0, 5).map((x) => x[1]);
+  function altPage(id) {
+    const A = altOf(id), K = skillsOf(id), les = [...new Set(K.map((s) => SKILLS[s].lesson))];
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">${A.name}</h1><p class="lead">Topic ${A.topic}: ${COURSE[A.topic - 1].name}. Questions come from all ${K.length} skills, including Enrichment.</p>
+      <h2 class="sec">Practise<small>Every set has a wide mix of questions, ${A.mc ? "so some will not look like the ones on your ALT." : "so you practise choosing the method."}</small></h2>
+      <div class="grid"><button class="tile dark" data-choose="" data-lesson="${id}"><b>Mixed revision</b><span class="d">Choose short answer, multiple choice, extended response or a mix.</span></button><button class="tile dark" data-weak="${id}"><b>My weakest skills</b><span class="d">Five skills that you have not tried yet or have low scores on.</span></button></div><div class="acts" style="margin-top:12px"><button class="go line" data-sheet="${id}">Print a worksheet</button></div>
+      ${A.mc ? `<h2 class="sec">Practice ALT<small>Same length and marks as your ALT. You see your answers at the end.</small></h2>
+      <div class="card"><div class="srow"><div class="h"><b>Part A: short answer</b><span>${A.sa.marks} marks, ${A.sa.minutes} minutes</span></div><small>No calculator.</small></div><div class="srow"><div class="h"><b>Part B: multiple choice and extended response</b><span>${A.mc.n + A.er.marks} marks, ${A.minutes} minutes</span></div><small>Calculator allowed.</small></div><div class="acts wrapx"><button class="go line" data-altpaper="${id}">Print a practice ALT</button><button class="go" data-exam="${id}">Start a practice ALT</button></div></div>` : ""}
+      <h2 class="sec">Every skill<small>Choose one skill to revise.</small></h2>${les.map((l) => `<details class="fold"><summary><span class="badge">${l}</span><span>${lessonName(`${A.topic}.${l}`)}</span></summary><div class="in"><div class="grid" style="margin-top:14px">${K.filter((s) => SKILLS[s].lesson === l).map((s) => tile(s, id)).join("")}</div><div class="acts"><button class="go line" data-go="#lesson-${A.topic}.${l}">Key rules and worked examples</button></div></div></details>`).join("")}
+      <h2 class="sec">Your progress</h2>${nextCard(id)}`);
+  }
+  /* ---------- end of year exam ---------- */
+  function examPage() {
+    const K = skillsOf("exam"), E = EXAM;
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">${E.name}</h1><p class="lead">Questions come from every skill in Topics 1 to 6, including Enrichment. You can use a calculator for the whole exam.</p>
+      <h2 class="sec">Practice exam<small>Same length and marks as your exam. You see your answers at the end.</small></h2>
+      <div class="card"><div class="srow"><div class="h"><b>Section A: multiple choice</b><span>${marksTxt(E.mc.n)}</span></div><small>${E.mc.n} questions.</small></div><div class="srow"><div class="h"><b>Section B: extended response</b><span>${marksTxt(E.er.marks)}</span></div><small>${E.er.from.length} questions with parts. Show your working in your book.</small></div><p>You have ${E.minutes} minutes. In the real exam you also get ${E.reading} minutes of reading time first.</p><div class="acts wrapx"><button class="go line" data-paper>Print a practice exam</button><button class="go" data-exam="exam">Start a practice exam</button></div></div>
+      <h2 class="sec">Practise<small>Marked as you go, with worked solutions.</small></h2>
+      <div class="grid"><button class="tile dark" data-choose="" data-lesson="exam"><b>Mixed revision</b><span class="d">Multiple choice, extended response or a mix, from all six topics.</span></button><button class="tile dark" data-weak="exam"><b>My weakest skills</b><span class="d">Five skills that you have not tried yet or have low scores on.</span></button></div>
+      <h2 class="sec">Revise one topic<small>Open a topic to practise all of its skills.</small></h2>${Object.keys(E.mc.from).map((t) => { const L = K.filter((s) => SKILLS[s].topic === +t), did = L.filter((s) => forSkill(s).length), [m, o] = total(did.flatMap((s) => forSkill(s).slice(-15))); return `<button class="lrow on" data-go="#alt-${t}"><span class="t">Topic ${t}: ${COURSE[t - 1].name}<br><small>${did.length} of ${L.length} skills tried</small></span>${o ? `<span class="pill g">${pct(m, o)}%</span>` : `<span class="pill y">Open</span>`}</button>`; }).join("")}`);
+  }
+  /* scores for each topic in this set, lowest first, with a link to revise it */
+  function topicScores() {
+    const T = {}; Q.forEach((q, i) => { const b = T[SKILLS[q.skill].topic] = T[SKILLS[q.skill].topic] || [0, 0]; b[0] += sumM(set.res[i] || []); b[1] += q.marks; });
+    return `<h2 class="sec">Your score for each topic<small>Lowest first. Revise the top one next.</small></h2><div class="card">${Object.entries(T).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1]).map(([t, b]) => `<div class="srow"><div class="h"><b>Topic ${t}: ${COURSE[t - 1].name}</b><span>${b[0]} out of ${b[1]}</span></div><div class="bar"><i style="width:${pct(...b)}%"></i></div><button class="txtb" data-go="#alt-${t}">Revise Topic ${t}</button></div>`).join("")}</div>`;
+  }
+  /* one practice exam: a set number of questions from each topic, no skill or story used twice, and an exact number of marks */
+  function examSet() {
+    const by = {}; skillsOf("exam").forEach((s) => { (by[SKILLS[s].topic] = by[SKILLS[s].topic] || []).push(s); });
+    const clash = (out, q, i) => out.some((x, j) => j !== i && (x.skill === q.skill || (x.ctx && x.ctx === q.ctx))), one = (t, mode, out, i) => { let q; for (let k = 0; k < 60; k++) { q = makeSet([S8.shuffle(by[t])[0]], mode, 1)[0]; if (!clash(out, q, i)) break; } return q; };
+    const out = []; Object.entries(EXAM.mc.from).forEach(([t, n]) => { for (let k = 0; k < n; k++) out.push(one(t, "mc", out, -1)); });
+    const a = out.length; EXAM.er.from.forEach((t) => out.push(one(t, "er", out, -1))); let left = EXAM.er.marks - out.slice(a).reduce((s, q) => s + q.marks, 0);
+    for (let k = 0; k < 2000 && left; k++) { const i = a + k % EXAM.er.from.length, q = one(EXAM.er.from[i - a], "er", out, i), now = left + out[i].marks - q.marks; if (Math.abs(now) <= Math.abs(left)) { out[i] = q; left = now; } }
+    return out;
+  }
+  /* questions of one mode from different skills that add up to an exact number of marks */
+  function fill(skills, mode, marks, count) {
+    for (let t = 0; t < 400; t++) {
+      const out = [], bag = S8.shuffle(skills.filter((s) => SKILLS[s][mode].length)); let left = marks;
+      while (left > 0 && bag.length && (!count || out.length < count)) { const s = bag.pop(), q = makeSet([s], mode, 1)[0]; if (q.marks <= left && !out.some((x) => x.ctx && x.ctx === q.ctx)) { out.push(q); left -= q.marks; } }
+      /* a set number of questions: swap one question at a time until the marks match */
+      if (count) for (let k = 0; k < 400 && left && out.length === count; k++) {
+        const i = Math.floor(Math.random() * count), q = makeSet([skills[Math.floor(Math.random() * skills.length)]], mode, 1)[0], rest = out.filter((_, j) => j !== i), now = left + out[i].marks - q.marks;
+        if (Math.abs(now) <= Math.abs(left) && !rest.some((x) => x.skill === q.skill || (x.ctx && x.ctx === q.ctx))) { out[i] = q; left = now; }
+      }
+      if (!left && (!count || out.length === count)) return out.sort((a, b) => SKILLS[a.skill].lesson - SKILLS[b.skill].lesson);
+    }
+    return makeSet(skills, mode, count || Math.round(marks / 1.4));
+  }
+  function altSet(id) { const A = altOf(id), K = skillsOf(id), a = fill(K, "sa", A.sa.marks); return { qs: [...a, ...fill(K, "mc", A.mc.n), ...fill(K, "er", A.er.marks, A.er.n || 3)], split: a.length }; }
+  function beginExam(id) { if (id === "exam") return begin({ lesson: id, skills: skillsOf(id), title: "Practice exam", exam: true, split: 0, start: Date.now() }, examSet()); const { qs, split } = altSet(id); begin({ lesson: id, skills: skillsOf(id), title: "Practice ALT", exam: true, split, start: Date.now() }, qs); }
+  const paper = () => (set.lesson === "exam" ? "exam" : "ALT"), inA = () => set.i < set.split, limit = () => (inA() ? altOf(set.lesson).sa.minutes : altOf(set.lesson).minutes);
+  let timer = 0;
+  function tick() {
+    clearInterval(timer); const f = () => { const c = $("#clock"); if (!c || !set || !set.exam) return clearInterval(timer); const s = Math.round(limit() * 60 - (Date.now() - set.start) / 1000), w = set.split ? `Part ${inA() ? "A" : "B"}. ` : ""; c.textContent = w + (s > 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} left` : "Time is up. Finish now, or keep going."); }; f(); timer = setInterval(f, 1000);
+  }
+  const examNav = () => { const [a, b] = inA() ? [0, set.split] : [set.split, Q.length]; return `<h2 class="sec" style="font-size:17px">${set.split ? "Questions in this part" : "Every question"}</h2><div class="qnav">${Q.slice(a, b).map((q, j) => { const i = a + j, d = q.parts.every((p, k) => answered(set.ans[i][k])); return `<button data-jumpq="${i}" class="${d ? "done" : ""}" aria-current="${i === set.i}" aria-label="Question ${i + 1}${d ? ", answered" : ""}">${i + 1}</button>`; }).join("")}</div>`; };
+  /* warn once about an answer that cannot be read */
+  function leave() { let ok = true; Q[set.i].parts.forEach((p, k) => { const w = $("#w" + k), m = unreadable(p, set.ans[set.i][k]); if (m && w.hidden) { w.textContent = m + " Fix it, or press the button again to go on."; w.hidden = false; ok = false; } }); return ok; }
+  function confirmEnd() {
+    const A = inA(), [a, b] = A ? [0, set.split] : [set.split, Q.length], miss = Q.slice(a, b).map((q, j) => a + j).filter((i) => !Q[i].parts.every((p, k) => p.kind === "txt" || answered(set.ans[i][k])));
+    over.innerHTML = `<div class="shade"><div class="sheet" role="dialog" aria-modal="true" aria-label="Finish"><h2>${A ? "Finish Part A?" : `Finish the practice ${paper()}?`}</h2><p>${miss.length ? `You have not finished question${miss.length > 1 ? "s" : ""} ${miss.map((i) => i + 1).join(", ")}.` : "You have answered every question."} ${A ? "You cannot come back to Part A." : "You cannot change your answers after this."}</p><div class="acts"><button class="go line" data-x>Keep working</button><button class="go" data-end>Finish</button></div></div></div>`; $("[data-x]", over).focus();
+    over.onclick = (e) => { if (e.target.closest("[data-end]")) { over.innerHTML = ""; if (A) { set.wait = true; set.used = [(Date.now() - set.start) / 60000]; store(); return gate(); } set.used = [...(set.used || [0]), (Date.now() - set.start) / 60000]; set.res = Q.map((q, i) => markAll(q, set.ans[i])); set.done = true; Q.forEach((q, i) => { if (scored(set.res[i])) log(i); }); store(); results(); } else if (e.target.closest("[data-x]") || e.target.classList.contains("shade")) over.innerHTML = ""; };
+  }
+  function gate() { clearInterval(timer); const A = altOf(set.lesson); page(`<h1 class="page" style="margin:18px 0 12px">Part A is finished</h1><div class="card"><p style="margin-top:0">Part B has ${A.mc.n} multiple choice questions and ${A.er.n || 3} extended response questions. It is worth ${A.mc.n + A.er.marks} marks, and you have ${A.minutes} minutes.</p><p><b>You can use your calculator now.</b></p><button class="go" id="partb">Start Part B</button></div>`); }
+  function examSum() { const A = altOf(set.lesson), f = (a, b) => [Q.slice(a, b).reduce((s, q, j) => s + sumM(set.res[a + j]), 0), Q.slice(a, b).reduce((s, q) => s + q.marks, 0)], t = (x) => { const m = Math.max(1, Math.round(x)); return `${m} minute${m === 1 ? "" : "s"}`; }; if (!set.split) return `<div class="card" style="margin-top:12px">${[["Section A: multiple choice", f(0, A.mc.n)], ["Section B: extended response", f(A.mc.n, Q.length)]].map(([n, s]) => `<div class="srow"><div class="h"><b>${n}</b><span>${s[0]} out of ${s[1]}</span></div></div>`).join("")}<small>You used ${t(set.used[1])}. You had ${A.minutes} minutes.</small></div>`; return `<div class="card" style="margin-top:12px">${[["Part A: no calculator", f(0, set.split), A.sa.minutes], ["Part B: calculator", f(set.split, Q.length), A.minutes]].map(([n, s, m], i) => `<div class="srow"><div class="h"><b>${n}</b><span>${s[0]} out of ${s[1]}</span></div><small>You used ${t(set.used[i])}. You had ${m} minutes.</small></div>`).join("")}</div>`; }
+  /* Similar questions are a side trip. The set that they came from is kept in sub.root, so its score does not change and the student goes straight back to it.
+     sub.from[j] is the question in that set that similar question j came from. root.redone[i] is "right" or "part". root.used keeps every question shown, so none repeats. */
+  function similar(ix) {
+    if (set.sub) { note(); const from = [set.sub.from[ix[0]]]; set = set.sub.root; Q = set.items.map((x) => make(...x)); ix = from; }
+    const root = set, used = new Set([...Q.map(sig), ...(root.used || [])]), qs = ix.map((i) => { const q = like(Q[i], used); used.add(sig(q)); return q; }); root.used = [...used].slice(-400);
+    begin({ lesson: root.lesson, skills: root.skills, title: SKILLS[qs[0].skill].name + (qs.length > 1 ? " and more" : ""), sub: { root, from: ix } }, qs); if (location.hash === "#quiz") quiz();
+  }
+  /* copy the results of the similar questions back to the set that they came from */
+  function note() { const R = set.sub.root; R.redone = R.redone || {}; Q.forEach((q, j) => { if (scored(set.res[j])) R.redone[set.sub.from[j]] = sumM(set.res[j]) === q.marks ? "right" : "part"; }); }
+  function goBack() { note(); set = set.sub.root; store(); quiz(); }
+
+  /* ---------- my scores and backup ---------- */
+  /* one skill: its recent score, and a button to go back to it */
+  function skillScore(s, id) {
+    const p = skillPct(s), g = growth(s), n = forSkill(s).length, name = SKILLS[s].name, plain = name.replace(/<[^>]+>/g, "").replace(/"/g, "&quot;");
+    return `<div class="srow"><div class="h"><b>${name}</b><span>${p === null ? "" : p + "%"}</span><button class="again ${p === null ? "new" : ""}" data-choose="${s}" data-lesson="${id}" aria-label="${p === null ? "Try" : "Revisit"} ${plain}">${p === null ? "Try" : "Revisit"}</button></div>${p === null ? "<small>Not tried yet</small>" : `<div class="bar"><i style="width:${p}%"></i></div><small>${n} question${n === 1 ? "" : "s"} done.${g ? ` Your first questions: ${g[0]}%. Your latest: ${g[1]}%.` : ""}</small>`}</div>`;
+  }
+  function lessonScores(id) {
+    const L = LEARN[id].skills, P = L.map((s) => [s, skillPct(s), forSkill(s).length]).filter((x) => x[2] >= 4).sort((a, b) => b[1] - a[1]), hi = P[0], lo = P[P.length - 1], did = L.map(skillPct).filter((x) => x !== null).length;
+    return `<details class="fold" data-les="${id}"><summary><span class="badge">${id}</span><span>${lessonName(id)}<small>${did} of ${L.length} skills tried</small></span></summary><div class="in">${P.length > 1 && hi[1] !== lo[1] ? `<div class="grid two"><div class="card"><span class="pill g">Strength</span><br><b>${SKILLS[hi[0]].name}</b><br>${hi[1]}%</div><div class="card"><span class="pill b">Area to improve</span><br><b>${SKILLS[lo[0]].name}</b><br>${lo[1]}%</div></div>` : ""}
+      ${L.map((s) => skillScore(s, id)).join("")}${nextCard(id)}<button class="go line" data-go="#lesson-${id}">Open the lesson</button></div></details>`;
+  }
+  function scores(note) {
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">My results</h1>${board()}<div class="acts"><button class="go line" id="presults">Print my results</button></div>
+      <h2 class="sec">Results by lesson<small>Open a topic, then a lesson, to see each skill and revisit it. Scores here use your last 15 questions on each skill.</small></h2>
+      <div class="bylesson">${COURSE.map((t) => { const ids = Object.keys(LEARN).filter((id) => id.split(".")[0] === String(t.n)), n = ids.filter((id) => LEARN[id].skills.some((s) => forSkill(s).length)).length; return `<details class="fold"><summary><span class="badge">${t.n}</span><span>${t.name}<small>${n} of ${ids.length} lessons started</small></span></summary><div class="in">${ids.map(lessonScores).join("")}</div></details>`; }).join("")}</div>
+      <h2 class="sec">Move or save your scores<small>Scores stay in this browser. Save a copy before you change devices or clear your browser.</small></h2>
+      <div class="card">${IN_FRAME ? "<p style='margin-top:0'>Saving a copy works once the site is online. It is turned off in this preview.</p>" : ""}<div class="acts wrapx" style="margin-top:0"><button class="go line" id="bsave" ${IN_FRAME ? "disabled" : ""}>Save a copy</button><button class="go line" id="bload" ${IN_FRAME ? "disabled" : ""}>Load a copy</button></div><input type="file" id="bfile" accept=".json,application/json" hidden><p id="bmsg" class="lead" role="status" style="margin:10px 0 0">${note || ""}</p><button class="txtb" id="clr">Clear all my scores</button><div id="sure" hidden><p>This removes every score on this device. It cannot be undone.</p><div class="acts"><button class="go line" id="no">Keep my scores</button><button class="go navy" id="yes">Clear them</button></div></div></div>`);
+    $("#presults").onclick = () => toPaper(resultsSheet());
+    $("#bsave").onclick = () => { const d = { app: "y8s", version: 1, saved: new Date().toISOString() }; KEYS.forEach((k) => { d[k] = load(k, null); }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: "application/json" })); a.download = `8 SEAL Maths scores ${d.saved.slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $("#bmsg").textContent = "Your copy has been saved to your downloads."; };
+    $("#bload").onclick = () => $("#bfile").click();
+    $("#bfile").onchange = async (e) => { try { const d = JSON.parse(await e.target.files[0].text()), okR = Array.isArray(d.results) && d.results.every((r) => r && SKILLS[r.s] && Number.isFinite(r.m) && Number.isFinite(r.of) && r.of > 0); if (d.app !== "y8s" || (d.results && !okR)) throw 0;
+      const mine = list("results"), have = new Set(mine.map((r) => r.d + r.t + r.k)), all = mine.concat((d.results || []).filter((r) => !have.has(r.d + r.t + r.k))).sort((a, b) => a.d - b.d); save("results", all.slice(-3000)); scores("Your copy has been added to the scores on this device."); } catch (x) { $("#bmsg").textContent = "This file is not a copy of your 8 SEAL Maths scores. Nothing was changed."; } };
+    $("#clr").onclick = () => { $("#sure").hidden = false; }; $("#no").onclick = () => { $("#sure").hidden = true; };
+    $("#yes").onclick = () => { KEYS.forEach((k) => { delete mem[k]; try { localStorage.removeItem("y8s_" + k); } catch (e) { /* storage is off */ } }); scores("Your scores have been cleared."); };
+  }
+
+  /* ---------- printing ---------- */
+  const today = (t = Date.now()) => new Date(t).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
+  const paperTop = (h, sub, date) => `<div class="top2"><h1>${h}</h1><div>${sub}</div><div class="who"><span>Name</span><span class="s">${date ? `Date: ${date}` : "Date"}</span></div></div>`;
+  /* room to write an answer */
+  const space = (p) => (p.kind === "sel" ? `<div>${p.opts.map((o) => `☐ ${o}`).join(" &nbsp; &nbsp; ")}</div>` : p.kind === "mc" ? `<div class="os">${p.opts.map((o, i) => `<div><b>${ABC[i]}</b> &nbsp;${o.t}</div>`).join("")}</div>` : p.kind === "draw" ? S8.sketch.svg(p, "") : p.kind === "fill" ? S8.fill.show(p) : `<div class="ln"></div>`.repeat(p.kind === "txt" ? 1 + p.marks : p.marks + 1)) + (p.unit && !["draw", "fill"].includes(p.kind) ? `<div class="pu">${p.unit}</div>` : "");
+  /* the answer that the student gave, and its marks */
+  function mine(p, k, a, r) {
+    const got = p.kind === "mc" || p.kind === "sel" ? a !== undefined && a !== "" : answered(a), typed = () => { const h = seen(a, p).replace(/^Reads as /, ""); const has = (u) => String(a).replace(/\s/g, "").includes(String(u).replace(/<[^>]+>|\s/g, "")); return `${p.pre ? (has(p.pre) ? "" : p.pre + " ") : p.kind === "pm" ? `${S8.v(p.x || "x")} = ` : ""}<b>${h || esc(a)}</b>${p.unit && !has(p.unit) ? (/^[°%]/.test(p.unit) ? "" : " ") + p.unit : ""}`; };
+    const h = !got ? "No answer given" : p.kind === "mc" ? `<b>${ABC[a]}</b> &nbsp;${p.opts[a].t}` : p.kind === "sel" ? `<b>${p.opts[a]}</b>` : p.kind === "draw" ? S8.sketch.svg(p, a) : p.kind === "fill" ? S8.fill.html(p, a, k, r) : p.kind === "txt" ? esc(a).replace(/\n/g, "<br>") : typed();
+    return `${p.kind === "mc" ? `<div class="os">${p.opts.map((o, i) => `<div><b>${ABC[i]}</b> &nbsp;${o.t}</div>`).join("")}</div>` : ""}<div class="mine ${!r || r[k].m === null ? "w" : r[k].m === p.marks ? "g" : ""}"><div><span class="k">My answer:</span> ${h}</div><span class="mks">${r && r[k].m !== null ? outOf(r[k].m, p.marks) : "Not marked yet"}</span></div>`;
+  }
+  /* o.split: where Part B of an ALT starts. o.ans and o.res: a finished set, printed with the student's answers and marks */
+  function printSet(id, title, qs, o = {}) {
+    const A = altOf(id), tot = (L) => L.reduce((a, q) => a + q.marks, 0), got = o.res ? o.res.reduce((a, r) => a + sumM(r || []), 0) : 0; let mode = "";
+    const head = (q, i) => { const part = o.split ? (i === 0 ? `<h2>Part A: ${MODE.sa.toLowerCase()}. No calculator. ${marksTxt(tot(qs.slice(0, o.split)))}, ${A.sa.minutes} minutes.</h2>` : i === o.split ? `<h2 class="newp">Part B: calculator allowed. ${marksTxt(tot(qs.slice(o.split)))}, ${A.minutes} minutes.</h2>` : "") : "", kind = q.mode === mode || (o.split && q.mode === "sa") ? "" : `<h2>${MODE[q.mode]}${o.split ? "" : ` (${CALC(q.mode).toLowerCase()})`}</h2>`; mode = q.mode; return part + kind; };
+    toPaper(`${paperTop(A ? A.name : `Lesson ${id}: ${lessonName(id)}`, `${title}. ${o.res ? `Score: ${outOf(got, tot(qs))} (${pct(got, tot(qs))}%)` : `Total: ${marksTxt(tot(qs))}`}`, o.res ? today() : "")}${qs.map((q, i) => `<div class="pq">${head(q, i)}<div><span class="n">Question ${i + 1}</span> (${marksTxt(q.marks)})</div><div>${q.stim}</div>${q.fig}${q.parts.map((p, k) => `<div class="pt">${p.label ? `<b>${p.label}</b> &nbsp;` : ""}${p.prompt}${p.kind === "draw" ? "" : S8.form(q, p) ? ` <i>${S8.form(q, p)}</i>` : ""}${o.res ? mine(p, k, o.ans[i][k], o.res[i]) : space(p)}</div>`).join("")}</div>`).join("")}
+      <div class="sols"><h1>Worked solutions</h1>${qs.map((q, i) => `<div class="ps"><b>Question ${i + 1}</b>${q.parts.map((p) => `<div>${p.label ? `<b>${p.label}</b> ` : ""}${p.kind === "txt" ? S8.lines([p.model]) : `${p.kind === "draw" ? S8.sketch.svg(p, "", { show: 1 }) : p.kind === "fill" ? S8.fill.show(p, true) : `<b>${p.kind === "mc" ? ABC[p.c] + ": " : ""}${ansOf(p)}</b>`}${S8.lines(p.sol)}`}</div>`).join("")}</div>`).join("")}</div>`);
+  }
+  /* My results on paper: marks for each topic, then each skill that was tried, then the skills to work on */
+  function resultsSheet() {
+    const R = list("results").filter((r) => SKILLS[r.s]), cell = ([m, n]) => (n ? `<b>${pct(m, n)}%</b> (${fmt(m)}/${fmt(n)})` : "Not tried"), two = (L) => [L.filter(noCalc), L.filter((r) => !noCalc(r)), L].map((x) => `<td class="n">${cell(total(x))}</td>`).join(""), tried = Object.keys(SKILLS).filter((s) => forSkill(s).length);
+    const low = tried.filter((s) => forSkill(s).length >= 4 && skillPct(s) < 80).sort((a, b) => skillPct(a) - skillPct(b)).slice(0, 10), row = (s) => `<tr><td>${SKILLS[s].name}</td><td class="n"><b>${skillPct(s)}%</b></td><td class="n">${forSkill(s).length}</td></tr>`;
+    return paperTop("My results", "8 SEAL Maths. All questions finished on this device.", today()) + (!R.length ? "<p>No results yet.</p>" : `<h2>Results by topic</h2><table class="rtab"><tr><th>Topic</th><th class="n">No calculator</th><th class="n">Calculator</th><th class="n">All</th></tr>${COURSE.map((t) => `<tr><td>${t.n}. ${t.name}</td>${two(R.filter((r) => SKILLS[r.s].topic === t.n))}</tr>`).join("")}<tr class="all"><td>All topics</td>${two(R)}</tr></table>
+      ${low.length ? `<h2>Skills to work on</h2><table class="rtab"><tr><th>Skill</th><th class="n">Recent score</th></tr>${low.map((s) => `<tr><td>${SKILLS[s].topic}.${SKILLS[s].lesson} ${SKILLS[s].name}</td><td class="n"><b>${skillPct(s)}%</b></td></tr>`).join("")}</table>` : ""}
+      <h2>Results by lesson and skill</h2><p>Score uses the last 15 questions on each skill. Done is the number of questions finished. Students mark their own written answers.</p><div class="lcols">${Object.keys(LEARN).filter((id) => LEARN[id].skills.some((s) => forSkill(s).length)).map((id) => { const L = LEARN[id].skills, did = L.filter((s) => forSkill(s).length); return `<table class="rtab"><tr><th>${id} ${lessonName(id)}</th><th class="n">Score</th><th class="n">Done</th></tr>${did.map(row).join("")}${did.length < L.length ? `<tr><td colspan="3">${L.length - did.length} skill${L.length - did.length === 1 ? "" : "s"} not tried yet</td></tr>` : ""}</table>`; }).join("")}</div>`);
+  }
+  /* send a page to the printer. Inside the preview printing is blocked, so show the page on the screen instead */
+  function toPaper(html) {
+    const P = $("#print"); P.innerHTML = keep(html); if (!IN_FRAME) return window.print();
+    const y = window.scrollY, B = document.body; B.classList.add("paperview"); const z = Math.min(1, window.innerWidth / 830); P.style.zoom = z; P.style.paddingTop = `${90 / z}px`; top();
+    over.innerHTML = `<div class="pvtop"><span><b>This is what prints.</b> The printer itself works once the site is online.</span><button class="go" data-x>Close</button></div>`; const b = $("[data-x]", over); b.focus();
+    b.onclick = () => { over.innerHTML = ""; B.classList.remove("paperview"); P.innerHTML = ""; P.removeAttribute("style"); window.scrollTo(0, y); };
+  }
+
+  /* ---------- teacher preview: every question type with its solution. Add #preview to the address ---------- */
+  const PV = { mode: "", show: true };
+  function previewPart(q, p) {
+    const opts = p.kind === "mc" ? `<div class="opts">${p.opts.map((o, i) => `<div class="opt ${i === p.c ? "right" : ""}"><span class="L">${ABC[i]}</span><span>${o.t}${o.why ? `<small class="an"><br>${o.why}</small>` : ""}</span></div>`).join("")}</div>` : p.kind === "sel" ? `<p>${p.opts.join(" &nbsp; | &nbsp; ")}</p>` : "";
+    return `<div class="part ${q.parts.length === 1 ? "solo" : ""}"><div class="pp">${p.label ? `<b>${p.label}</b>` : ""}<span class="x">${p.prompt}</span></div>${ask(q, p)}${p.kind === "draw" ? S8.sketch.svg(p, "", { show: 1 }) : p.kind === "fill" ? S8.fill.show(p) : ""}${opts}<div class="an">${p.kind === "txt" || p.kind === "fill" ? "" : `<p><b>Answer: ${p.kind === "mc" ? ABC[p.c] : ansOf(p)}</b></p>`}${solHTML(p)}</div></div>`;
+  }
+  function preview(id = Object.keys(LEARN)[0]) {
+    if (!LEARN[id]) return home(); const [t] = id.split("."), ids = Object.keys(LEARN).filter((x) => x.split(".")[0] === t), KN = [["", "All"], ["sa", "Short"], ["mc", "Multiple choice"], ["er", "Extended"]];
+    const show = S8.MODES.filter((m) => !PV.mode || m === PV.mode), L = LEARN[id].skills.map((s) => SKILLS[s]), n = L.reduce((a, S) => a + show.reduce((b, m) => b + S[m].length, 0), 0);
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">Question preview</h1><p class="lead">One example of every question type. This page is for teachers.</p>
+      <div class="pvbar"><b>Topic</b><div class="qnav">${COURSE.filter((c) => LEARN[c.n + ".1"]).map((c) => `<button data-go="#preview-${c.n}.1" aria-label="Topic ${c.n}: ${esc(c.name)}" aria-current="${String(c.n) === t}">${c.n}</button>`).join("")}</div>
+      <b>Lesson</b><div class="qnav">${ids.map((x) => `<button data-go="#preview-${x}" aria-label="Lesson ${x}: ${esc(lessonName(x))}" aria-current="${x === id}">${x.split(".")[1]}</button>`).join("")}</div>
+      <b>Type</b><div class="qnav">${KN.map(([m, w]) => `<button data-pvmode="${m}" aria-current="${m === PV.mode}">${w}</button>`).join("")}</div></div>
+      <h2 class="sec">Lesson ${id}: ${lessonName(id)}<small>${n} question type${n === 1 ? "" : "s"}</small></h2><div class="acts"><button class="go line" id="pvans">${PV.show ? "Hide answers" : "Show answers"}</button><button class="go" id="new">New numbers</button></div>
+      <div id="pvlist" class="${PV.show ? "" : "noans"}">${L.map((S) => `<h2 class="sec">${code(S)}: ${S.name}</h2>${show.map((m) => S[m].map((g) => { const q = make(S.id, g.id, S8.newSeed()); return `<div class="qcard" data-type="${g.id}"><div class="qhead"><span class="pill ${m === "sa" ? "y" : "n"}">${MODE[m]}. ${CALC(m)}</span><span class="mk">${marksTxt(q.marks)}</span></div><div class="stem">${q.stim}</div>${q.fig}${q.parts.map((p) => previewPart(q, p)).join("")}</div>`; }).join("")).join("") || `<p class="lead">This skill has no questions of this kind.</p>`}`).join("")}</div>`);
+    $("#new").onclick = () => preview(id); $$("[data-pvmode]").forEach((b) => { b.onclick = () => { PV.mode = b.dataset.pvmode; preview(id); }; });
+    $("#pvans").onclick = (e) => { PV.show = !PV.show; $("#pvlist").classList.toggle("noans", !PV.show); e.target.textContent = PV.show ? "Hide answers" : "Show answers"; };
+  }
+
+  /* ---------- clicks, typing and pages ---------- */
+  app.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || b.disabled) return; const d = b.dataset;
+    if (d.go) return go(d.go);
+    if (d.review) return chooser(d.lesson, "", false, { title: b.querySelector("b").textContent, skills: LEARN[d.lesson].review.flatMap((x) => LEARN[x].skills) });
+    if (d.weak) { const W = weakest(d.weak); return chooser(d.weak, "", false, { title: "My weakest skills", skills: W }); }
+    if ("choose" in d) return chooser(d.lesson, d.choose);
+    if (d.exam) return beginExam(d.exam);
+    if (d.jumpq) { if (leave()) { set.i = +d.jumpq; store(); showQ(); } return; }
+    if (b.id === "prev") { set.i--; store(); return showQ(); }
+    if (b.id === "enext") { if (!leave()) return; if (set.i === set.split - 1 || set.i === Q.length - 1) return confirmEnd(); set.i++; store(); return showQ(); }
+    if (b.id === "partb") { set.wait = false; set.i = set.split; set.start = Date.now(); store(); return showQ(); }
+    if ("paper" in d) return printSet("exam", "Practice exam", examSet());
+    if (d.altpaper) { const { qs, split } = altSet(d.altpaper); return printSet(d.altpaper, "Practice ALT", qs, { split }); }
+    if (d.work) return printSet(set.lesson, set.title, Q, { split: set.split, ...(d.work === "mine" ? { ans: set.ans, res: set.res } : {}) });
+    if (d.sheet) return chooser(d.sheet, "", true);
+    if (d.video) { b.outerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${d.video}?rel=0&autoplay=1" title="${esc(d.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; return; }
+    if (d.sim) return similar(d.sim.split(",").map(Number));
+    if (b.id === "check") return check(false);
+    if (b.id === "show") return check(true);
+    if (b.id === "next") { if (set.i === Q.length - 1) { if (set.sub) return goBack(); set.done = true; store(); return results(); } set.i++; store(); return showQ(); }
+    if (d.self !== undefined) { const j = +d.q; set.res[j][+d.p].m = +d.self; if (scored(set.res[j])) log(j); store(); if (set.done) { const y = window.scrollY, open = $$("details.fold").map((x) => x.open); results(); $$("details.fold").forEach((x, i) => { x.open = open[i]; }); window.scrollTo(0, y); } else showQ(true); const f = $(`[data-self="${d.self}"][data-p="${d.p}"][data-q="${d.q}"]`); if (f) f.focus({ preventScroll: true }); return; }
+    if (d.o !== undefined) { set.ans[set.i][+d.p] = +d.o; store(); $$(`.opt[data-p="${d.p}"]`).forEach((x) => { const on = x === b; x.classList.toggle("sel", on); x.setAttribute("aria-pressed", on); }); const w = $("#w" + d.p); if (w) w.hidden = true; return; }
+    if (d.pen) return penKey(d.pen, +d.for);
+    if (d.key) { const x = $(`input[data-p="${d.for}"]`), s = x.selectionStart, z = x.selectionEnd; x.value = x.value.slice(0, s) + d.key + x.value.slice(z); x.focus(); x.setSelectionRange(s + d.key.length, s + d.key.length); set.ans[set.i][+d.for] = x.value; store(); showSeen(d.for, x.value); }
+  });
+  app.addEventListener("input", (e) => { const p = e.target.dataset.p; if (p === undefined || !set) return; const cell = e.target.dataset.b; if (cell !== undefined) { const L = S8.fill.read(Q[set.i].parts[+p], set.ans[set.i][+p]) || []; for (let i = 0; i < Q[set.i].parts[+p].B.length; i++) L[i] = L[i] || ""; L[+cell] = e.target.value; set.ans[set.i][+p] = L.some((x) => x.trim()) ? JSON.stringify(L) : ""; } else set.ans[set.i][+p] = e.target.value; store(); if (cell === undefined) showSeen(p, e.target.value); const w = $("#w" + p); if (w) w.hidden = true; });
+  app.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input[data-p]")) { e.preventDefault(); const I = $$("input[data-p]:not(:disabled)"), n = I[I.indexOf(e.target) + 1]; if (n && !n.value) n.focus(); else if (set.exam) $("#enext").click(); else check(false); } });
+  const showSeen = (k, a) => { const x = $("#see" + k); if (x) x.innerHTML = seen(a, Q[set.i].parts[k]); };
+  function route() {
+    over.innerHTML = ""; document.body.classList.remove("paperview"); const h = location.hash || "#home"; let m;
+    if ((m = h.match(/^#lesson-(\d+\.\d+)$/))) return lesson(m[1]);
+    if (h === "#quiz") return quiz(); if (h === "#scores") return scores(); if (h === "#exam") return examPage(); if ((m = h.match(/^#preview(?:-(\d+\.\d+))?$/))) return preview(m[1]); if ((m = h.match(/^#(alt-\d+)$/)) && altOf(m[1])) return altPage(m[1]); home();
+  }
+  window.addEventListener("hashchange", route); route();
+})();
