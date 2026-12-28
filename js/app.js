@@ -1,10 +1,10 @@
-/* 8 SEAL Maths: the pages. Nothing leaves the device. Scores are kept in this browser under keys that start with y8s_. */
+/* 8 SEAL Maths: the pages. Nothing leaves the device unless a student presses Hand in and submits the form (js/handin.js). Scores are kept in this browser under keys that start with y8s_. */
 (function () {
   "use strict";
   const { SKILLS, LEARN, ALT, fmt, rd, make, makeSet, like, sig, markAll, unreadable, esc } = S8;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $("#app"), over = $("#over");
   const IN_FRAME = (() => { try { return window.top !== window; } catch (e) { return true; } })(), FILE = location.protocol === "file:";
-  const KEYS = ["results", "set"], mem = {};
+  const KEYS = ["results", "set"], OWN = ["hw"], mem = {};
   const load = (k, d) => { try { const s = localStorage.getItem("y8s_" + k); if (s) return JSON.parse(s); } catch (e) { /* storage is off, so use memory */ } return k in mem ? mem[k] : d; };
   const save = (k, val) => { mem[k] = val; try { localStorage.setItem("y8s_" + k, JSON.stringify(val)); } catch (e) { /* storage is off or full */ } };
   const list = (k) => { const x = load(k, []); return Array.isArray(x) ? x : []; };
@@ -51,11 +51,12 @@
   function home() {
     const s = load("set", null);
     page(`<h1 class="page">Choose a topic</h1><p class="lead">Each topic has lessons, and each lesson has key skills.</p>
+      ${meDone() ? "" : meCard()}
       ${s && !s.done ? `<div class="card next"><h2>Finish your last set</h2><p>${s.title}. You are up to question ${s.i + 1} of ${s.items.length}.</p><button class="go navy" data-go="#quiz">Keep going</button></div>` : ""}
       ${COURSE.map((t) => { const n = t.lessons.filter((l, i) => LEARN[`${t.n}.${i + 1}`]).length; return `<details class="fold"><summary><span class="badge">${t.n}</span><span>${t.name}</span>${n ? "" : `<span class="pill">Coming soon</span>`}</summary><div class="in">${t.lessons.map((l, i) => { const id = `${t.n}.${i + 1}`; return LEARN[id] ? `<button class="lrow on" data-go="#lesson-${id}"><span class="t">Lesson ${i + 1}: ${l}</span><span class="pill y">Open</span></button>` : `<div class="lrow off"><span class="t">Lesson ${i + 1}: ${l}</span><span class="pill">Coming soon</span></div>`; }).join("")}${ALT[t.n] ? `<button class="lrow on" data-go="#alt-${t.n}"><span class="t">${ALT[t.n].name}</span><span class="pill y">Open</span></button>` : `<div class="lrow off"><span class="t">${t.n === 7 ? "Topic review" : `ALT ${t.n} revision`}</span><span class="pill">Coming soon</span></div>`}</div></details>`; }).join("")}
       <h2 class="sec">End of year exam<small>Revision for Topics 1 to 6 together.</small></h2><button class="tile dark" style="width:100%" data-go="#exam"><b>Practice end of year exam</b><span class="d">A full practice exam, mixed revision and links to each topic.</span></button>
       ${IN_FRAME || FILE ? `<button class="lrow on" data-go="#preview" style="margin-top:14px"><span class="t">Teacher: preview every question type<br><small>Students will not see this button once the site is online.</small></span><span class="pill y">Open</span></button>` : ""}
-      <footer>Your scores are saved in this browser only. No one else can see them.</footer>`);
+      <footer>Your name and scores are saved in this browser only. Your teacher sees homework marks only when you hand them in.<br><button class="txtb" data-go="#homework">Teachers: set homework</button> &nbsp; <button class="txtb" data-go="#class">Teachers: homework results</button></footer>`);
   }
 
   /* ---------- lesson ---------- */
@@ -111,7 +112,7 @@
   function quiz() {
     set = load("set", null); try { Q = set.items.map((x) => make(...x)); } catch (e) { Q = []; } if (!set || !Q.length || Q.some((q) => !q)) return go("#home"); if (set.done) return results(); if (set.exam && set.wait) return gate(); showQ();
   }
-  const store = () => save("set", set), scored = (r) => r && r.every((x) => x.m !== null), sumM = (r) => r.reduce((a, x) => a + (x.m || 0), 0);
+  const store = () => { save("set", set); keepHw(); }, scored = (r) => r && r.every((x) => x.m !== null), sumM = (r) => r.reduce((a, x) => a + (x.m || 0), 0);
   const KEYPAD = { pm: ["±", "√", "/"], ex: ["√"], surd: ["√", "/", "(", ")", "+", "\u2212"], alg: ["^", "/", "(", ")", "\u2212"], pf: ["^", "×"], sci: ["×10^", "\u2212"] }, KEYNAME = { "±": "plus or minus", "√": "square root", "/": "fraction bar", "^": "exponent", "(": "open bracket", ")": "close bracket", "+": "plus", "\u2212": "minus", "×": "times", "×10^": "times 10 to the power of" };
   /* show a typed answer set out as maths, so students can check what they have typed */
   function seen(a, p) {
@@ -183,11 +184,12 @@
   }
   function showQ(stay) {
     const i = set.i, q = Q[i], r = set.res[i], n = Q.length, y = window.scrollY, all = scored(r), last = i === n - 1;
-    app.innerHTML = keep(`<div class="qbar"><div class="wrap"><div class="m"><b>${set.sub && n === 1 ? "Similar question" : `${set.sub ? "Similar question" : "Question"} ${i + 1} of ${n}`}</b><span${set.exam ? ` id="clock" role="timer"` : ""}>${set.title}</span></div><button class="hbtn" data-go="${hashOf(set.lesson)}">Save and exit</button></div></div><div class="prog" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}"><i style="width:${100 * (i + (r ? 1 : 0)) / n}%"></i></div>
+    app.innerHTML = keep(`<div class="qbar"><div class="wrap"><div class="m"><b>${set.sub && n === 1 ? "Similar question" : `${set.sub ? "Similar question" : "Question"} ${i + 1} of ${n}`}</b><span${set.exam ? ` id="clock" role="timer"` : ""}>${set.title}</span></div><button class="hbtn" data-go="${backTo()}">Save and exit</button></div></div><div class="prog" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}"><i style="width:${100 * (i + (r ? 1 : 0)) / n}%"></i></div>
       <main class="wrap"><div class="qcard"><div class="qhead"><span class="pill ${q.mode === "sa" ? "y" : "n"}">${CALC(q.mode)}</span><span class="mk">${marksTxt(q.marks)}</span></div><div class="stem">${q.stim}</div>${q.fig}${q.parts.map((p, k) => partHTML(q, p, k, set.ans[i][k], r)).join("")}${set.exam ? "" : totalHTML(q, i)}
       <div class="acts wrapx">${set.exam ? `<button class="go line" id="prev" ${i === 0 || i === set.split ? "disabled" : ""}>Previous</button><button class="go" id="enext">${i === set.split - 1 ? "Finish Part A" : last ? `Finish the practice ${paper()}` : "Next question"}</button>` : r ? `<button class="go" id="next" ${all ? "" : "disabled"}>${last ? (set.sub ? (set.sub.root.done ? "Back to my results" : `Back to question ${set.sub.root.i + 1}`) : "See my results") : "Next question"}</button>` : `<button class="go line" id="show">Show solution</button><button class="go" id="check">Check answer</button>`}</div>${r && !all ? `<p class="lead" style="margin:10px 0 0">Give yourself marks for your written answer, then go on.</p>` : ""}</div>${set.exam ? examNav() : ""}</main>`); if (set.exam) tick();
     if (stay) window.scrollTo(0, y); else { top(); }
   }
+  const backTo = () => { const h = set.hw || (set.sub && set.sub.root.hw); return h ? h.hash : hashOf(set.lesson); };
   const answered = (a) => a !== undefined && String(a).trim() !== "";
   function check(force) {
     const i = set.i, q = Q[i], A = set.ans[i]; if (set.res[i]) return; let bad = false;
@@ -199,11 +201,11 @@
 
   function results() {
     const by = {}; let m = 0, o = 0; Q.forEach((q, i) => { const x = sumM(set.res[i] || []); m += x; o += q.marks; const b = by[q.skill] = by[q.skill] || [0, 0]; b[0] += x; b[1] += q.marks; }); const ex = set.lesson === "exam"; const lost = Q.map((q, i) => i).filter((i) => scored(set.res[i]) && sumM(set.res[i]) < Q[i].marks);
-    const todo = Q.map((q, i) => i).filter((i) => !scored(set.res[i])); page(`<div class="score"><div class="big">${m} out of ${o}</div><p>${todo.length ? `So far, on ${set.title}` : `${pct(m, o)}% on ${set.title}`}</p></div><div class="acts wrapx prow"><button class="go line" data-work="mine">Print my answers and marks</button><button class="go line" data-work="blank">Print a blank copy</button></div>${set.exam ? examSum() : ""}${todo.length ? `<div class="card next" style="margin-top:12px"><h2>Mark your written answers</h2><p>${todo.length === 1 ? `Question ${todo[0] + 1} has` : `Questions ${todo.map((i) => i + 1).join(", ").replace(/, (\d+)$/, " and $1")} have`} a written part. Open ${todo.length === 1 ? "it" : "each one"} below, compare your answer with the full answer, and give yourself marks.</p></div>` : ""}
+    const todo = Q.map((q, i) => i).filter((i) => !scored(set.res[i])); page(`<div class="score"><div class="big">${m} out of ${o}</div><p>${todo.length ? `So far, on ${set.title}` : `${pct(m, o)}% on ${set.title}`}</p></div><div class="acts wrapx prow"><button class="go line" data-work="mine">Print my answers and marks</button><button class="go line" data-work="blank">Print a blank copy</button></div>${HAND.card(set, todo.length)}${set.exam ? examSum() : ""}${todo.length ? `<div class="card next" style="margin-top:12px"><h2>Mark your written answers</h2><p>${todo.length === 1 ? `Question ${todo[0] + 1} has` : `Questions ${todo.map((i) => i + 1).join(", ").replace(/, (\d+)$/, " and $1")} have`} a written part. Open ${todo.length === 1 ? "it" : "each one"} below, compare your answer with the full answer, and give yourself marks.</p></div>` : ""}
       ${ex ? topicScores() : Object.keys(by).length > 1 ? `<h2 class="sec">Your score for each skill</h2><div class="card">${Object.entries(by).sort((a, b) => SKILLS[a[0]].lesson - SKILLS[b[0]].lesson || SKILLS[a[0]].n - SKILLS[b[0]].n).map(([s, b]) => `<div class="srow"><div class="h"><b>${SKILLS[s].name}</b><span>${b[0]} out of ${b[1]}</span></div><div class="bar"><i style="width:${pct(...b)}%"></i></div></div>`).join("")}</div>` : ""}
       ${lost.length ? `<h2 class="sec">Practise similar questions<small>You did not get full marks on ${lost.length === 1 ? "this question" : `these ${lost.length} questions`}. Try new ones of the same kind. Your score for this set stays the same.</small></h2><div class="card">${lost.map((i) => `<div class="simrow"><div><b>Question ${i + 1}: ${SKILLS[Q[i].skill].name}</b>${simNote(i)}</div><button class="go line" data-sim="${i}">${(set.redone || {})[i] ? "Try another" : "Try one"}</button></div>`).join("")}</div>${lost.length > 1 ? `<button class="go" style="margin-top:12px" data-sim="${lost.join(",")}">Try all ${lost.length}</button>` : ""}` : `${todo.length ? "" : `<p class="lead" style="margin-top:14px">Full marks. Well done.</p>`}`}
       <h2 class="sec">Every question</h2>${Q.map((q, i) => { const x = sumM(set.res[i] || []), full = x === q.marks, sc = scored(set.res[i]); return `<details class="fold"><summary><span class="badge">${i + 1}</span><span>${SKILLS[q.skill].name}</span><span class="pill ${!sc ? "y" : full ? "g" : "b"}">${sc ? `${x} out of ${q.marks}` : "Mark your answer"}</span></summary><div class="in"><div class="stem" style="margin-top:10px">${q.stim}</div>${q.fig}${q.parts.map((p, k) => partHTML(q, p, k, set.ans[i][k], set.res[i])).join("")}<div class="acts"><button class="go line" data-sim="${i}">Practise a similar question</button></div></div></details>`; }).join("")}
-      ${ex ? "" : `<h2 class="sec">Your progress</h2>${nextCard(set.lesson)}`}<div class="acts"><button class="go line" data-go="${hashOf(set.lesson)}">${altOf(set.lesson) ? `Back to ${nameOf(set.lesson)}` : "Back to the lesson"}</button></div>`);
+      ${ex ? "" : `<h2 class="sec">Your progress</h2>${nextCard(set.lesson)}`}<div class="acts"><button class="go line" data-go="${backTo()}">${set.hw ? "Back to the homework" : altOf(set.lesson) ? `Back to ${nameOf(set.lesson)}` : "Back to the lesson"}</button></div>`); HAND.wire(set, Q, store);
   }
   /* ---------- ALT revision and the practice ALT ---------- */
   /* skills not tried yet come first, then the lowest recent scores */
@@ -296,23 +298,101 @@
       ${L.map((s) => skillScore(s, id)).join("")}${nextCard(id)}<button class="go line" data-go="#lesson-${id}">Open the lesson</button></div></details>`;
   }
   function scores(note) {
-    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">My results</h1>${board()}<div class="acts"><button class="go line" id="presults">Print my results</button></div>
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">My results</h1>${meCard()}${board()}<div class="acts"><button class="go line" id="presults">Print my results</button></div>
       <h2 class="sec">Results by lesson<small>Open a topic, then a lesson, to see each skill and revisit it. Scores here use your last 15 questions on each skill.</small></h2>
       <div class="bylesson">${COURSE.map((t) => { const ids = Object.keys(LEARN).filter((id) => id.split(".")[0] === String(t.n)), n = ids.filter((id) => LEARN[id].skills.some((s) => forSkill(s).length)).length; return `<details class="fold"><summary><span class="badge">${t.n}</span><span>${t.name}<small>${n} of ${ids.length} lessons started</small></span></summary><div class="in">${ids.map(lessonScores).join("")}</div></details>`; }).join("")}</div>
       <h2 class="sec">Move or save your scores<small>Scores stay in this browser. Save a copy before you change devices or clear your browser.</small></h2>
-      <div class="card">${IN_FRAME ? "<p style='margin-top:0'>Saving a copy works once the site is online. It is turned off in this preview.</p>" : ""}<div class="acts wrapx" style="margin-top:0"><button class="go line" id="bsave" ${IN_FRAME ? "disabled" : ""}>Save a copy</button><button class="go line" id="bload" ${IN_FRAME ? "disabled" : ""}>Load a copy</button></div><input type="file" id="bfile" accept=".json,application/json" hidden><p id="bmsg" class="lead" role="status" style="margin:10px 0 0">${note || ""}</p><button class="txtb" id="clr">Clear all my scores</button><div id="sure" hidden><p>This removes every score on this device. It cannot be undone.</p><div class="acts"><button class="go line" id="no">Keep my scores</button><button class="go navy" id="yes">Clear them</button></div></div></div>`);
+      <div class="card">${IN_FRAME ? "<p style='margin-top:0'>Saving a copy works once the site is online. It is turned off in this preview.</p>" : ""}<div class="acts wrapx" style="margin-top:0"><button class="go line" id="bsave" ${IN_FRAME ? "disabled" : ""}>Save a copy</button><button class="go line" id="bload" ${IN_FRAME ? "disabled" : ""}>Load a copy</button></div><input type="file" id="bfile" accept=".json,application/json" hidden><p id="bmsg" class="lead" role="status" style="margin:10px 0 0">${note || ""}</p><button class="txtb" id="clr">Clear all my scores</button><div id="sure" hidden><p>This removes every score and your homework answers from this device. It cannot be undone. Your name, class and teacher stay saved.</p><div class="acts"><button class="go line" id="no">Keep my scores</button><button class="go navy" id="yes">Clear them</button></div></div></div>`);
     $("#presults").onclick = () => toPaper(resultsSheet());
     $("#bsave").onclick = () => { const d = { app: "y8s", version: 1, saved: new Date().toISOString() }; KEYS.forEach((k) => { d[k] = load(k, null); }); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: "application/json" })); a.download = `8 SEAL Maths scores ${d.saved.slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $("#bmsg").textContent = "Your copy has been saved to your downloads."; };
     $("#bload").onclick = () => $("#bfile").click();
     $("#bfile").onchange = async (e) => { try { const d = JSON.parse(await e.target.files[0].text()), okR = Array.isArray(d.results) && d.results.every((r) => r && SKILLS[r.s] && Number.isFinite(r.m) && Number.isFinite(r.of) && r.of > 0); if (d.app !== "y8s" || (d.results && !okR)) throw 0;
       const mine = list("results"), have = new Set(mine.map((r) => r.d + r.t + r.k)), all = mine.concat((d.results || []).filter((r) => !have.has(r.d + r.t + r.k))).sort((a, b) => a.d - b.d); save("results", all.slice(-3000)); scores("Your copy has been added to the scores on this device."); } catch (x) { $("#bmsg").textContent = "This file is not a copy of your 8 SEAL Maths scores. Nothing was changed."; } };
     $("#clr").onclick = () => { $("#sure").hidden = false; }; $("#no").onclick = () => { $("#sure").hidden = true; };
-    $("#yes").onclick = () => { KEYS.forEach((k) => { delete mem[k]; try { localStorage.removeItem("y8s_" + k); } catch (e) { /* storage is off */ } }); scores("Your scores have been cleared."); };
+    $("#yes").onclick = () => { [...KEYS, ...OWN].forEach((k) => { delete mem[k]; try { localStorage.removeItem("y8s_" + k); } catch (e) { /* storage is off */ } }); scores("Your scores have been cleared. Your name, class and teacher are still saved."); };
   }
+
+  /* ---------- student details: name, class and teacher. Kept on this device only, and printed at the top of every sheet ---------- */
+  const CLASSES = ["8MASD", "Other"], TEACHERS = ["Ms Suckling", "Other"];
+  const me = () => { const x = load("me", null) || {}; return { n: String(x.n || "").slice(0, 40), c: CLASSES.includes(x.c) ? x.c : "", t: TEACHERS.includes(x.t) ? x.t : "" }; };
+  const meLine = () => { const x = me(); return [x.n, x.c && `Class: ${x.c}`, x.t && `Teacher: ${x.t}`].filter(Boolean).map(esc).join(". "); };
+  const choice = (id, label, L, now) => `<label class="fld"><span>${label}</span><select id="${id}"><option value="">Choose</option>${L.map((x) => `<option ${x === now ? "selected" : ""}>${x}</option>`).join("")}</select></label>`;
+  const meDone = () => { const x = me(); return !!(x.n && x.c && x.t); }, KEEPS = (() => { try { localStorage.setItem("y8s_try", "1"); localStorage.removeItem("y8s_try"); return true; } catch (e) { return false; } })();
+  /* asked for once. After that, one line shows who is working, with a button to change it */
+  const meForm = (edit) => { const x = me(); return `<details class="fold me" id="me" ${edit ? "open" : ""}><summary><span>${meDone() ? "Change my details" : "Set up my details"}<small>${meDone() ? meLine() : "Add your name, class and teacher. You only do this once."}</small></span></summary><div class="in"><label class="fld"><span>Name</span><input id="men" maxlength="40" autocomplete="off" value="${esc(x.n)}"></label><div class="pair">${choice("mec", "Class", CLASSES, x.c)}${choice("met", "Teacher", TEACHERS, x.t)}</div><div class="warn" id="mew" role="alert" hidden></div><button class="go" id="mesave" style="margin-top:14px">Save my details</button><p class="pnote">These print at the top of your work. They are saved on this device, and go to your teacher only when you hand in homework.${KEEPS ? "" : ` <b>${IN_FRAME ? "This preview cannot save them after you close it. The real site can." : "This browser is not saving anything. Turn off private browsing to keep your details."}</b>`}</p></div></details>`; };
+  const meCard = (open) => (meDone() ? `<div class="card meok" id="me"><span><b>${esc(me().n)}</b><small>Class: ${me().c}. Teacher: ${me().t}.</small></span><button class="txtb" id="mechange">Change</button></div>` : meForm(open));
+  app.addEventListener("click", (e) => {
+    if (e.target.id === "mechange") { $("#me").outerHTML = meForm(true); return $("#men").focus(); } if (e.target.id !== "mesave") return;
+    const x = { n: $("#men").value.trim(), c: $("#mec").value, t: $("#met").value }, miss = [!x.n && "name", !x.c && "class", !x.t && "teacher"].filter(Boolean), w = $("#mew"); if (miss.length) { w.textContent = `Add your ${miss.join(" and ")}.`; w.hidden = false; return $({ name: "#men", class: "#mec", teacher: "#met" }[miss[0]]).focus(); }
+    save("me", x); $("#me").outerHTML = meCard(); $("#mechange").focus();
+  });
+
+  /* ---------- homework: the link holds the due date, the type and number behind every question, and the title. So every student gets the same questions ---------- */
+  const LIVE = "https://factfluency.github.io/8sealmaths/", HWMAX = 40;
+  const TYPE = Object.create(null); Object.values(SKILLS).forEach((s) => S8.MODES.forEach((m) => s[m].forEach((g) => { TYPE[g.id] = s.id; })));
+  const hwHash = (h) => `#hw/${h.due || 0}/${h.qs.map((q) => `${q.type}.${q.seed.toString(36)}`).join("-")}/${encodeURIComponent(h.title).replace(/[!'()*.~_-]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}`;
+  const dueTxt = (d) => { const [y, m, n] = d.split("-").map(Number); return new Date(y, m - 1, n).toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
+  /* read a homework link. Anything that is not a real question gives null */
+  function readHw(h) {
+    const m = h.match(/^#hw\/(0|\d{4}-\d\d-\d\d)\/([a-z0-9_.-]+)\/([^/]+)$/i); if (!m) return null;
+    try {
+      const L = m[2].split("-").map((x) => x.split(".")); if (L.length > HWMAX || !L.every((x) => x.length === 2 && x[0] in TYPE && /^[0-9a-z]{1,7}$/.test(x[1]))) return null;
+      const qs = L.map(([t, s]) => make(TYPE[t], t, parseInt(s, 36))), title = decodeURIComponent(m[3]).trim().slice(0, 80); return qs.every(Boolean) && title ? { due: m[1] === "0" ? "" : m[1], qs, title, id: m[2], hash: h } : null;
+    } catch (e) { return null; }
+  }
+  /* the lesson that homework belongs to, or the whole topic if it covers more than one lesson */
+  const placeOf = (qs) => { const S = qs.map((q) => SKILLS[q.skill]), one = (k) => S.every((s) => s[k] === S[0][k]); return one("topic") ? (one("lesson") ? `${S[0].topic}.${S[0].lesson}` : `alt-${S[0].topic}`) : "exam"; };
+  const placeName = (id) => (id === "exam" ? "Topics 1 to 6" : altOf(id) ? `Topic ${altOf(id).topic}: ${COURSE[altOf(id).topic - 1].name}` : `Lesson ${id}: ${lessonName(id)}`);
+  /* homework that has been started is kept apart from other sets, so other practice does not replace it */
+  const hwAll = () => { const x = load("hw", {}); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; };
+  function keepHw() { if (!set.hw) return; const A = hwAll(); A[set.hw.id] = Object.assign({}, set, { at: Date.now() }); save("hw", Object.fromEntries(Object.entries(A).sort((a, b) => b[1].at - a[1].at).slice(0, 12))); }
+  const printHw = (h, sols) => printSet(placeOf(h.qs), esc(h.title), h.qs, { hw: h, noSols: !sols, blank: sols !== undefined });
+  /* the page that a homework link opens */
+  function hwPage(hash) {
+    const h = readHw(hash); if (!h) return page(`<h1 class="page">This homework link does not work</h1><p class="lead">Part of the link may be missing. Ask your teacher to send it again.</p><button class="go navy" data-go="#home">Go to the home page</button>`);
+    const s = hwAll()[h.id], n = h.qs.length, calc = h.qs.filter((q) => q.mode !== "sa").length, tot = h.qs.reduce((a, q) => a + q.marks, 0), got = s ? s.res.reduce((a, r) => a + sumM(r || []), 0) : 0;
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">${esc(h.title)}</h1><p class="lead">Homework. ${placeName(placeOf(h.qs))}</p>
+      <div class="card hwc">${h.due ? `<p><b>Due ${dueTxt(h.due)}</b></p>` : ""}<p>${n} question${n === 1 ? "" : "s"}, ${marksTxt(tot)}. ${!calc ? "Do not use a calculator." : calc === n ? "You can use a calculator." : "Each question tells you if you can use a calculator."}</p>${s && s.done ? `<p><b>Finished: ${outOf(got, tot)}</b></p><p>Open your marks to hand it in.</p>` : s ? `<p>You are up to question ${s.i + 1} of ${n}.</p>` : ""}
+      <div class="acts wrapx"><button class="go line" id="hwprint">Print it</button><button class="go" id="hwgo">${s && s.done ? "See my answers and marks" : s ? "Keep going" : "Start homework"}</button></div></div>${meCard(true)}`);
+    $("#hwprint").onclick = () => printHw(h);
+    $("#hwgo").onclick = () => { if (s) { save("set", s); return go("#quiz"); } begin({ lesson: placeOf(h.qs), skills: [...new Set(h.qs.map((q) => q.skill))], title: esc(h.title), hw: { id: h.id, hash: h.hash, due: h.due } }, h.qs); };
+  }
+  /* the page where a teacher makes a homework link */
+  const HW = { place: "1.1", skills: null, mode: "sa", k: 1, title: "", due: "", qs: null };
+  const hwTitle = () => HW.title.trim() || `Homework: ${S8.plain(altOf(HW.place) ? `Topic ${altOf(HW.place).topic} ${COURSE[altOf(HW.place).topic - 1].name}` : lessonName(HW.place))}`;
+  function homework() {
+    const all = skillsOf(HW.place), on = HW.skills || all, was = $("#hwsk"), open = was && was.open, y = window.scrollY, again = !!$("#hwp");
+    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">Set homework</h1><p class="lead">For teachers. Choose the questions, then copy the link and give it to your students. Everyone gets the same questions. <button class="txtb" data-go="#class">See homework results</button></p>
+      <div class="card hwf"><label class="fld"><span>Lesson or topic</span><select id="hwp">${COURSE.map((t) => `<optgroup label="Topic ${t.n}: ${esc(t.name)}">${t.lessons.map((l, i) => `<option value="${t.n}.${i + 1}" ${HW.place === `${t.n}.${i + 1}` ? "selected" : ""}>${t.n}.${i + 1} ${l}</option>`).join("")}<option value="alt-${t.n}" ${HW.place === `alt-${t.n}` ? "selected" : ""}>All of Topic ${t.n}</option></optgroup>`).join("")}</select></label>
+      <details class="fold" id="hwsk" ${open ? "open" : ""}><summary><span>Skills<small>${on.length === all.length ? `All ${all.length} skills` : `${on.length} of ${all.length} skills`}</small></span></summary><div class="in"><div class="acts"><button class="txtb" data-hwall="1">Choose all</button><button class="txtb" data-hwall="">Clear all</button></div>${all.map((s) => `<label class="tick"><input type="checkbox" value="${s}" ${on.includes(s) ? "checked" : ""}><span>${altOf(HW.place) ? `${SKILLS[s].topic}.${SKILLS[s].lesson} ` : ""}${SKILLS[s].name}</span></label>`).join("")}</div></details>
+      <div class="lbl">Type of question</div><div class="modes duo">${[["sa", "Short answer", "No calculator"], ["mc", "Multiple choice", "Calculator"], ["er", "Extended response", "Calculator"], ["mix", "A mix", "Set out like an ALT"]].map(([m, a, b]) => `<button class="mode" data-hwm="${m}" aria-pressed="${m === HW.mode}"><b>${a}</b><span>${b}</span></button>`).join("")}</div>
+      <div class="lbl">Number of questions</div><div class="seg">${COUNTS[HW.mode].map((n, i) => `<button data-hwn="${i}" aria-pressed="${i === HW.k}">${n}</button>`).join("")}</div>
+      <label class="fld"><span>Title</span><input id="hwt" maxlength="80" autocomplete="off" value="${esc(HW.title)}" placeholder="${esc(hwTitle())}"></label><label class="fld"><span>Due date (if you want one)</span><input id="hwd" type="date" value="${HW.due}"></label>
+      <button class="go" id="hwmake" ${on.length ? "" : "disabled"}>${HW.qs ? "Make a different set of questions" : "Make the link"}</button></div>${HW.qs ? hwReady() : ""}`);
+    if (again) window.scrollTo(0, y); const draw = () => { HW.qs = null; homework(); };
+    $("#hwp").onchange = (e) => { HW.place = e.target.value; HW.skills = null; draw(); $("#hwp").focus(); };
+    $$("#hwsk input").forEach((b) => { b.onchange = () => { HW.skills = $$("#hwsk input:checked").map((x) => x.value); draw(); $(`#hwsk input[value="${b.value}"]`).focus({ preventScroll: true }); }; });
+    $$("[data-hwall]").forEach((b) => { b.onclick = () => { HW.skills = b.dataset.hwall ? null : []; draw(); }; });
+    $$("[data-hwm]").forEach((b) => { b.onclick = () => { HW.mode = b.dataset.hwm; draw(); $(`[data-hwm=${HW.mode}]`).focus({ preventScroll: true }); }; }); $$("[data-hwn]").forEach((b) => { b.onclick = () => { HW.k = +b.dataset.hwn; draw(); $(`[data-hwn="${HW.k}"]`).focus({ preventScroll: true }); }; });
+    const link = () => { const x = $("#hwlink"); if (x) x.value = hwLink(); }; $("#hwt").oninput = (e) => { HW.title = e.target.value; link(); }; $("#hwd").oninput = (e) => { HW.due = /^\d{4}-\d\d-\d\d$/.test(e.target.value) ? e.target.value : ""; link(); };
+    $("#hwmake").onclick = () => { HW.qs = build(on, HW.mode, COUNTS[HW.mode][HW.k]); homework(); $("#hwready").scrollIntoView({ block: "start" }); };
+    if (!HW.qs) return; const now = () => readHw(hwHash({ title: hwTitle(), due: HW.due, qs: HW.qs }));
+    $("#hwcopy").onclick = async () => { const x = $("#hwlink"); let ok = false; try { await navigator.clipboard.writeText(x.value); ok = true; } catch (e) { x.select(); try { ok = document.execCommand("copy"); } catch (z) { /* copying is blocked */ } } $("#hwmsg").textContent = ok ? "Copied. Paste it where your students will see it." : "Copying is blocked here. Press and hold the link to copy it."; };
+    $("#hwopen").onclick = () => go(now().hash); $("#hwp0").onclick = () => printHw(now(), false); $("#hwp1").onclick = () => printHw(now(), true);
+    $$("[data-swap]").forEach((b) => { b.onclick = () => { const i = +b.dataset.swap; HW.qs[i] = like(HW.qs[i], new Set(HW.qs.map(sig))); const o = $$("#hwqs details").map((d) => d.open); homework(); $$("#hwqs details").forEach((d, j) => { d.open = o[j]; }); window.scrollTo(0, y0(i)); }; });
+  }
+  const y0 = (i) => $$("#hwqs details")[i].getBoundingClientRect().top + window.scrollY - 80;
+  const hwLink = () => (IN_FRAME || FILE ? LIVE : location.origin + location.pathname) + hwHash({ title: hwTitle(), due: HW.due, qs: HW.qs });
+  const hwReady = () => `<h2 class="sec" id="hwready">Your homework link<small>${HW.qs.length} question${HW.qs.length === 1 ? "" : "s"}, ${marksTxt(HW.qs.reduce((a, q) => a + q.marks, 0))}. The link has no student details in it.</small></h2>
+      <div class="card"><textarea id="hwlink" readonly rows="3" aria-label="Homework link">${esc(hwLink())}</textarea><div class="acts wrapx"><button class="go line" id="hwopen">Open it as a student</button><button class="go" id="hwcopy">Copy the link</button></div><p class="lead" id="hwmsg" role="status"></p><div class="acts wrapx"><button class="go line" id="hwp0">Print for students</button><button class="go line" id="hwp1">Print with worked solutions</button></div></div>
+      <h2 class="sec">Check the questions<small>Open a question to see it with its answer. Swap it if you want different numbers.</small></h2><div id="hwqs">${HW.qs.map((q, i) => `<details class="fold"><summary><span class="badge">${i + 1}</span><span>${SKILLS[q.skill].name}<small>${MODE[q.mode]}, ${marksTxt(q.marks)}</small></span></summary><div class="in"><div class="stem" style="margin-top:10px">${q.stim}</div>${q.fig}${q.parts.map((p) => previewPart(q, p)).join("")}<div class="acts"><button class="go line" data-swap="${i}">Swap this question</button></div></div></details>`).join("")}</div>`;
+
+  /* ---------- handing in, and the teacher's results page ---------- */
+  const HAND = S8.handin({ page, load, save, esc, readHw, me, meDone, meCard, pct, fmt, ansOf, dueTxt, SKILLS, CLASSES });
 
   /* ---------- printing ---------- */
   const today = (t = Date.now()) => new Date(t).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
-  const paperTop = (h, sub, date) => `<div class="top2"><h1>${h}</h1><div>${sub}</div><div class="who"><span>Name</span><span class="s">${date ? `Date: ${date}` : "Date"}</span></div></div>`;
+  const paperTop = (h, sub, date, blank) => { const x = blank ? {} : me(), f = (l, z) => `<span>${l}${z ? `: ${esc(z)}` : ""}</span>`; return `<div class="top2"><h1>${h}</h1><div>${sub}</div><div class="who">${f("Name", x.n)}${f("Date", date)}${f("Class", x.c)}${f("Teacher", x.t)}</div></div>`; };
   /* room to write an answer */
   const space = (p) => (p.kind === "sel" ? `<div>${p.opts.map((o) => `☐ ${o}`).join(" &nbsp; &nbsp; ")}</div>` : p.kind === "mc" ? `<div class="os">${p.opts.map((o, i) => `<div><b>${ABC[i]}</b> &nbsp;${o.t}</div>`).join("")}</div>` : p.kind === "draw" ? S8.sketch.svg(p, "") : p.kind === "fill" ? S8.fill.show(p) : `<div class="ln"></div>`.repeat(p.kind === "txt" ? 1 + p.marks : p.marks + 1)) + (p.unit && !["draw", "fill"].includes(p.kind) ? `<div class="pu">${p.unit}</div>` : "");
   /* the answer that the student gave, and its marks */
@@ -321,12 +401,13 @@
     const h = !got ? "No answer given" : p.kind === "mc" ? `<b>${ABC[a]}</b> &nbsp;${p.opts[a].t}` : p.kind === "sel" ? `<b>${p.opts[a]}</b>` : p.kind === "draw" ? S8.sketch.svg(p, a) : p.kind === "fill" ? S8.fill.html(p, a, k, r) : p.kind === "txt" ? esc(a).replace(/\n/g, "<br>") : typed();
     return `${p.kind === "mc" ? `<div class="os">${p.opts.map((o, i) => `<div><b>${ABC[i]}</b> &nbsp;${o.t}</div>`).join("")}</div>` : ""}<div class="mine ${!r || r[k].m === null ? "w" : r[k].m === p.marks ? "g" : ""}"><div><span class="k">My answer:</span> ${h}</div><span class="mks">${r && r[k].m !== null ? outOf(r[k].m, p.marks) : "Not marked yet"}</span></div>`;
   }
-  /* o.split: where Part B of an ALT starts. o.ans and o.res: a finished set, printed with the student's answers and marks */
+  /* o.split: where Part B of an ALT starts. o.ans and o.res: a finished set, printed with the student's answers and marks.
+     o.hw: homework, so the title and due date go at the top. o.noSols: leave out the worked solutions. o.blank: leave the name lines empty */
   function printSet(id, title, qs, o = {}) {
     const A = altOf(id), tot = (L) => L.reduce((a, q) => a + q.marks, 0), got = o.res ? o.res.reduce((a, r) => a + sumM(r || []), 0) : 0; let mode = "";
     const head = (q, i) => { const part = o.split ? (i === 0 ? `<h2>Part A: ${MODE.sa.toLowerCase()}. No calculator. ${marksTxt(tot(qs.slice(0, o.split)))}, ${A.sa.minutes} minutes.</h2>` : i === o.split ? `<h2 class="newp">Part B: calculator allowed. ${marksTxt(tot(qs.slice(o.split)))}, ${A.minutes} minutes.</h2>` : "") : "", kind = q.mode === mode || (o.split && q.mode === "sa") ? "" : `<h2>${MODE[q.mode]}${o.split ? "" : ` (${CALC(q.mode).toLowerCase()})`}</h2>`; mode = q.mode; return part + kind; };
-    toPaper(`${paperTop(A ? A.name : `Lesson ${id}: ${lessonName(id)}`, `${title}. ${o.res ? `Score: ${outOf(got, tot(qs))} (${pct(got, tot(qs))}%)` : `Total: ${marksTxt(tot(qs))}`}`, o.res ? today() : "")}${qs.map((q, i) => `<div class="pq">${head(q, i)}<div><span class="n">Question ${i + 1}</span> (${marksTxt(q.marks)})</div><div>${q.stim}</div>${q.fig}${q.parts.map((p, k) => `<div class="pt">${p.label ? `<b>${p.label}</b> &nbsp;` : ""}${p.prompt}${p.kind === "draw" ? "" : S8.form(q, p) ? ` <i>${S8.form(q, p)}</i>` : ""}${o.res ? mine(p, k, o.ans[i][k], o.res[i]) : space(p)}</div>`).join("")}</div>`).join("")}
-      <div class="sols"><h1>Worked solutions</h1>${qs.map((q, i) => `<div class="ps"><b>Question ${i + 1}</b>${q.parts.map((p) => `<div>${p.label ? `<b>${p.label}</b> ` : ""}${p.kind === "txt" ? S8.lines([p.model]) : `${p.kind === "draw" ? S8.sketch.svg(p, "", { show: 1 }) : p.kind === "fill" ? S8.fill.show(p, true) : `<b>${p.kind === "mc" ? ABC[p.c] + ": " : ""}${ansOf(p)}</b>`}${S8.lines(p.sol)}`}</div>`).join("")}</div>`).join("")}</div>`);
+    toPaper(`${paperTop(o.hw ? title : A ? A.name : `Lesson ${id}: ${lessonName(id)}`, `${o.hw ? `Homework. ${placeName(id)}${o.hw.due ? `. Due ${dueTxt(o.hw.due)}` : ""}` : title}. ${o.res ? `Score: ${outOf(got, tot(qs))} (${pct(got, tot(qs))}%)` : `Total: ${marksTxt(tot(qs))}`}`, o.res ? today() : "", o.blank)}${qs.map((q, i) => `<div class="pq">${head(q, i)}<div><span class="n">Question ${i + 1}</span> (${marksTxt(q.marks)})</div><div>${q.stim}</div>${q.fig}${q.parts.map((p, k) => `<div class="pt">${p.label ? `<b>${p.label}</b> &nbsp;` : ""}${p.prompt}${p.kind === "draw" ? "" : S8.form(q, p) ? ` <i>${S8.form(q, p)}</i>` : ""}${o.res ? mine(p, k, o.ans[i][k], o.res[i]) : space(p)}</div>`).join("")}</div>`).join("")}
+      ${o.noSols ? "" : `<div class="sols"><h1>Worked solutions</h1>${qs.map((q, i) => `<div class="ps"><b>Question ${i + 1}</b>${q.parts.map((p) => `<div>${p.label ? `<b>${p.label}</b> ` : ""}${p.kind === "txt" ? S8.lines([p.model]) : `${p.kind === "draw" ? S8.sketch.svg(p, "", { show: 1 }) : p.kind === "fill" ? S8.fill.show(p, true) : `<b>${p.kind === "mc" ? ABC[p.c] + ": " : ""}${ansOf(p)}</b>`}${S8.lines(p.sol)}`}</div>`).join("")}</div>`).join("")}</div>`}`);
   }
   /* My results on paper: marks for each topic, then each skill that was tried, then the skills to work on */
   function resultsSheet() {
@@ -377,7 +458,7 @@
     if (b.id === "partb") { set.wait = false; set.i = set.split; set.start = Date.now(); store(); return showQ(); }
     if ("paper" in d) return printSet("exam", "Practice exam", examSet());
     if (d.altpaper) { const { qs, split } = altSet(d.altpaper); return printSet(d.altpaper, "Practice ALT", qs, { split }); }
-    if (d.work) return printSet(set.lesson, set.title, Q, { split: set.split, ...(d.work === "mine" ? { ans: set.ans, res: set.res } : {}) });
+    if (d.work) return printSet(set.lesson, set.title, Q, { split: set.split, hw: set.hw, ...(d.work === "mine" ? { ans: set.ans, res: set.res } : {}) });
     if (d.sheet) return chooser(d.sheet, "", true);
     if (d.video) { b.outerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${d.video}?rel=0&autoplay=1" title="${esc(d.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; return; }
     if (d.sim) return similar(d.sim.split(",").map(Number));
@@ -395,7 +476,7 @@
   function route() {
     over.innerHTML = ""; document.body.classList.remove("paperview"); const h = location.hash || "#home"; let m;
     if ((m = h.match(/^#lesson-(\d+\.\d+)$/))) return lesson(m[1]);
-    if (h === "#quiz") return quiz(); if (h === "#scores") return scores(); if (h === "#exam") return examPage(); if ((m = h.match(/^#preview(?:-(\d+\.\d+))?$/))) return preview(m[1]); if ((m = h.match(/^#(alt-\d+)$/)) && altOf(m[1])) return altPage(m[1]); home();
+    if (h.startsWith("#hw/")) return hwPage(h); if (h === "#homework") return homework(); if (h === "#class") return HAND.classPage(); if (h === "#quiz") return quiz(); if (h === "#scores") return scores(); if (h === "#exam") return examPage(); if ((m = h.match(/^#preview(?:-(\d+\.\d+))?$/))) return preview(m[1]); if ((m = h.match(/^#(alt-\d+)$/)) && altOf(m[1])) return altPage(m[1]); home();
   }
   window.addEventListener("hashchange", route); route();
 })();
