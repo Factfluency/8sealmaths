@@ -1,3 +1,3 @@
-/* The Microsoft Form that collects homework. To use a new form, for example each term, replace the link between the quote marks.
+/* The Microsoft Form that collects homework. To use a new form, for example each year, replace the link between the quote marks.
    Make the link in Microsoft Forms with Get Pre-filled URL. Type NAME, CLASS, TEACHER, HOMEWORK, SCORE and ANSWERS as the six answers. */
 window.FORM_LINK = "https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=N7Ns2Ycaz0S2mzzsM0pMH2FahnKfjQJIu_YVhXpJk7lUQlpEVTVUT01FMlQ5NFY0SVgxQVpJRERIWi4u&r35e330bcd2af4810a76a54fd2bb935a3=NAME&r1a80db59bcd54b3db124473bdb0c786e=CLASS&r7170e827730c4c00bc90fed9d6d64ea7=TEACHER&r42d225d867c949f0becc6a03896b9ab4=HOMEWORK&r87441149f4a64fda800cc5e4c819f37f=SCORE&r04b17b313d3e4b1e9c744e3143346f5e=ANSWERS";

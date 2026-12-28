@@ -119,9 +119,10 @@ footer{color:var(--muted);font-size:15px;margin-top:34px}
 .print{display:none}
 @media(max-width:400px){html,body{font-size:16px}.hbtn{padding:9px 9px}}
 @media print{
-@page{size:A4;margin:14mm 14mm 17mm;@bottom-center{content:"Page " counter(page) " of " counter(pages);font:9pt Arial,sans-serif;color:#555}}
+/* The side margins are padding on the page itself, so nothing is cut off if the print window is set to no margins */
+@page{size:A4;margin:8mm 0 12mm;@bottom-center{content:"Page " counter(page) " of " counter(pages);font:9pt Arial,sans-serif;color:#555}}
 html,body{background:#fff}
-body>*:not(.print){display:none!important}.print{display:block;zoom:1!important}
+body>*:not(.print){display:none!important}.print{display:block;zoom:1!important;padding:6mm 14mm 5mm!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 }
 /* the printed pages. In the preview they also show on the screen */
 .print{background:#fff;font:11pt/1.45 Arial,sans-serif;color:#000}
@@ -195,3 +196,8 @@ main.wide{max-width:1140px}.filego{position:relative;display:block;text-align:ce
 #cnames{width:100%;font:inherit;border:2px solid #9aa4b8;border-radius:12px;padding:10px 12px}.cmarks{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px;margin:14px 0}.cmarks label{font-size:14.5px}.cmarks input{display:block;width:100%;font:inherit;font-size:17px;border:2px solid #9aa4b8;border-radius:10px;min-height:46px;text-align:center}#csure{margin-top:4px}
 @media(max-width:899px){.cres{grid-template-columns:minmax(0,1fr)}.cres aside{order:-1;scroll-margin-top:8px}}@media(max-width:600px){.csum{grid-template-columns:1fr 1fr}.csum div:last-child{grid-column:1/-1}.cgrid .name{min-width:0;width:108px;font-size:14.5px}.cpick{grid-template-columns:minmax(0,1fr) minmax(0,112px)}.cbar .seg{width:100%}}
 @media print{.hand{display:none}}
+
+/* choosing lessons and skills for homework, and the list of homework already set */
+.pick{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}.pick details.fold{margin:0!important;border:0;border-radius:0;border-bottom:1px solid var(--line)}.pick>details.fold:last-child{border-bottom:0}.pick details.fold>.in{padding:0 12px 12px}.pick .les{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;border-top:1px solid var(--line)}.pick .les>input{width:22px;height:22px;margin:15px 0 0;accent-color:var(--navy)}.pick .les details.fold{border:0}.pick .les details.fold>summary{padding:11px 4px;font-weight:600}.pick .les details.fold>.in{border:0;padding:0 0 8px}
+.pick summary small,#hwold summary small{display:block;font-weight:400;font-size:15px;line-height:1.35;color:var(--muted)}#hwsum{margin:10px 0 0}.pick .has>summary small{color:var(--navy);font-weight:700}#hwold{margin-bottom:14px}.oldhw{border-top:1px solid var(--line);padding:12px 0 6px}.oldhw:first-child{border-top:0}.oldhw b,.oldhw small{display:block}.oldhw small{color:var(--muted);font-size:15px}.oldhw .bs{display:flex;flex-wrap:wrap;gap:0 18px}.oldhw .bs button{min-height:44px}.hwnote{margin:8px 0 0;font-size:15px;color:var(--muted)}#hwoldmsg:empty{display:none}
+.ra{display:block;color:var(--good);font-size:14.5px}.cq.two{grid-template-columns:minmax(0,1fr) auto}
