@@ -4,7 +4,7 @@
 S8.extra = function (K) {
   "use strict";
   const { $, $$, app, over, load, save, list, page, go, esc, me, begin, beginExam, build, forSkill, skillPct, skillsOf, lessonName, hashOf, altOf, readHw, hwAll, hwId, dueTxt, padOf, keyFace, seen, ask, solHTML, previewPart, copyTxt, fullLink, sumM, marksTxt, scored, store, pct, KEYNAME, TYPE, IN_FRAME, now } = K;
-  const { SKILLS, LEARN, make, makeSet, markAll, unreadable, plain, lines } = S8, RELEASE = "11.1", ALL = Object.keys(LEARN), DAY = 864e5, ABC = "ABCDEFGH";
+  const { SKILLS, LEARN, make, makeSet, markAll, unreadable, plain, lines } = S8, RELEASE = "12.1", ALL = Object.keys(LEARN), DAY = 864e5, ABC = "ABCDEFGH";
   const lesOf = (s) => `${SKILLS[s].topic}.${SKILLS[s].lesson}`, know = (s) => LEARN[lesOf(s)].know.find((k) => k.skill === s), some = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const obj = (k) => { const x = load(k, {}); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; };
   /* days are counted from midnight on this device */
@@ -60,7 +60,8 @@ S8.extra = function (K) {
     return `<div class="hwrow"><span><b>Save a copy of your scores</b><small>Your scores are only in this browser. ${b.at ? `You last saved a copy on ${dayTxt(dayNo(b.at))}.` : "You have not saved a copy yet."}</small><button class="txtb tiny" data-bkno>Remind me in 4 weeks</button></span><button class="prac" data-bkgo>Save</button></div>`;
   }
   function todo(s) {
-    const L = []; if (s && !s.done && !(s.hw && !s.sub)) L.push(row(`Finish your last set`, `${s.title}. You are up to question ${s.i + 1} of ${s.items.length}.`, `<button class="prac" data-go="#quiz">Keep going</button>`));
+    const L = []; [...Object.keys(S8.ALT).map((t) => `alt-${t}`), "exam"].forEach((id) => { const a = K.altOpen(id); if (a) L.push(row(`Finish your ${K.altName(id)}`, K.altWhere(a), `<button class="prac" data-altgo="${id}">${a.done ? "Mark it" : "Keep going"}</button>`)); });
+    if (s && !s.done && !(s.hw && !s.sub) && !(s.exam && !s.sub)) L.push(row(`Finish your last set`, `${s.title}. You are up to question ${s.i + 1} of ${s.items.length}.`, `<button class="prac" data-go="#quiz">Keep going</button>`));
     L.push(...hwRows(), ...planRows()); if (dueNow().length && obj("rev").d !== dayNo()) L.push(row("Today’s review", `${some(dueNow().slice(0, 4).length, "question")} from earlier lessons, so you do not forget them.`, `<button class="prac" data-review-go>Start</button>`));
     if (!s || s.done) L.push(carryOn()); L.push(saveRow()); const H = L.filter(Boolean); return H.length ? `<section class="card todo" aria-label="To do"><h2>To do</h2>${H.join("")}</section>` : "";
   }
@@ -121,7 +122,7 @@ S8.extra = function (K) {
   }
   function startPlan(id, day) {
     const P = plans()[id], x = good(P) && P.days.find((z) => z.d === day); if (!x) return; const n = id.slice(4);
-    if (x.k === "alt") { beginExam(id); save("set", Object.assign(load("set", {}), { plan: { id, day } })); return; }
+    if (x.k === "alt") return beginExam(id, { plan: { id, day } });
     let qs; if (x.k === "skills") { const seenQ = new Set(); qs = ["sa", "mc"].flatMap((m) => x.s.filter((s) => SKILLS[s][m].length).flatMap((s) => makeSet([s], m, 1, seenQ))); } else { const S = x.k === "mixed" ? skillsOf(id) : [...skillsOf(id)].sort((a, b) => (skillPct(a) === null ? -1 : skillPct(a)) - (skillPct(b) === null ? -1 : skillPct(b))).slice(0, 5); qs = build(S, "mix", 10); }
     begin({ lesson: id, skills: [...new Set(qs.map((q) => q.skill))], title: `ALT ${n} revision plan`, plan: { id, day } }, qs);
   }
@@ -136,7 +137,7 @@ S8.extra = function (K) {
   /* ---------- report a problem: copies what the student saw, to send to the teacher. The site sends nothing ---------- */
   const reportLink = (i) => `<button class="txtb rep" data-report="${i}">Report a problem with this question</button>`;
   function report(i) {
-    const { set, Q } = now(), q = Q[i], from = document.activeElement, link = fullLink(`#check-${q.type}.${q.seed.toString(36)}`), WH = ["The answer looks wrong", "My answer should be marked correct", "The question is not clear", "The diagram or layout looks wrong", "Something else"];
+    const { set, Q } = now(), q = Q[i], from = document.activeElement, shut = homework(set) && !set.res[i], link = fullLink(`#${shut ? "question" : "check"}-${q.type}.${q.seed.toString(36)}`), WH = ["The answer looks wrong", "My answer should be marked correct", "The question is not clear", "The diagram or layout looks wrong", "Something else"];
     const A = q.parts.map((p, k) => { const a = (set.ans[i] || [])[k], said = a === undefined || a === "" ? "no answer" : p.kind === "mc" ? `${ABC[a]}: ${plain(p.opts[a].t)}` : p.kind === "sel" ? plain(p.opts[a]) : ["draw", "fill"].includes(p.kind) ? "drawn or filled in" : String(a); return `${p.label ? `Part ${p.label}: ` : ""}${said}${set.res[i] && set.res[i][k].m !== null ? ` (${set.res[i][k].m} out of ${p.marks})` : ""}`; });
     const who = me().t && me().t !== "Other" ? me().t : "your teacher";
     const text = () => [`Problem with a question on 8 SEAL Maths`, `Problem: ${WH[+$("#rpw").value]}`, $("#rpn").value.trim() && `Note: ${$("#rpn").value.trim()}`, `Lesson ${lesOf(q.skill)}, ${plain(SKILLS[q.skill].name)}`, `My answer: ${A.join("; ")}`, `See the question: ${link}`, `Release ${RELEASE}, question ${q.type}`].filter(Boolean).join("\n");
@@ -147,7 +148,7 @@ S8.extra = function (K) {
   }
   /* the page that a report links to: the same question with its answer */
   function checkPage(type, seed) {
-    const q = TYPE[type] && make(TYPE[type], type, seed); if (!q) return page(`<h1 class="page">This link does not work</h1><button class="go navy" data-go="#home">Go to the home page</button>`);
+    const q = TYPE[type] && make(TYPE[type], type, seed), shut = q && K.sealed(type, seed); if (shut) return go(`#question-${type}.${seed.toString(36)}`); if (!q) return page(`<h1 class="page">This link does not work</h1><button class="go navy" data-go="#home">Go to the home page</button>`);
     page(`<button class="back" data-go="#lesson-${lesOf(q.skill)}">‹ Lesson ${lesOf(q.skill)}</button><h1 class="page">Check a question</h1><p class="lead">${SKILLS[q.skill].name}. Question ${type}.</p><div class="qcard"><div class="qhead"><span class="pill ${q.mode === "sa" ? "y" : "n"}">${q.mode === "sa" ? "No calculator" : "Calculator allowed"}</span><span class="mk">${marksTxt(q.marks)}</span></div><div class="stem">${q.stim}</div>${q.fig}${q.parts.map((p) => previewPart(q, p)).join("")}</div>`);
   }
 
