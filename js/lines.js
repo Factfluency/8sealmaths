@@ -2,7 +2,7 @@
    If an equation is wider than its box, its writing is made smaller until it fits. This file only changes how a page looks, not its words. */
 (function () {
   "use strict";
-  const BOX = ".rule p,.does,.eg p,.stepr .w,.eqs>span,.stem,.stem p,.pp .x,.sol p,.opt>span,.opts button>span,.an,.nm,h1,h2,.tile b,.pl,.ps p", HOLD = ".rule,.eg,.sol,.stem,.part,.opt,.opts button,.nm,h1,h2,.tile,.card,main,body", MIN = 0.7;
+  const BOX = ".rule p,.does,.eg p,.stepr .w,.eqs>span,.stem,.stem p,.pp .x,.sol p,.opt>span,.opts button>span,.an,.nm,h1,h2,.tile b,.pl,.ps p", HOLD = ".rvst>*,.rvw,.rv,.rule,.eg,.sol,.stem,.part,.opt,.opts button,.nm,h1,h2,.tile,.card,main,body", MIN = 0.7;
   const REL = /^[=≈≠<>≤≥≅∼∝∥⊥]$/, OP = /^[+−×÷±:∩∪]$/, hasRel = (t) => /[=≈≠<>≤≥≅∼∝]/.test(t), BLOCK = /^(BR|P|DIV|TABLE|UL|OL|svg|INPUT|SELECT|BUTTON|SMALL|LABEL|FIGURE)$/;
   const STOP = /^(when|where|so|if|because|for|to)$/, FN = /\b(sin|cos|tan|Pr|log|IQR|SD|LCM|HCF)\b/g, UNIT = /^(mm|cm|m|km|ha|mL|L|kL|kg|g|s|h|min|km\/h|m\/s|minutes?|hours?|seconds?|days?|years?|units?|litres?)[²³]?[.,;:?]?$/;
   const SMALL = /^(of|is|to|in|at|by|an|as|on|or|if|so|be|no|we|it|do|up)$/i;

@@ -4,7 +4,7 @@
 S8.extra = function (K) {
   "use strict";
   const { $, $$, app, over, load, save, list, page, go, esc, me, begin, beginExam, build, forSkill, skillPct, skillsOf, lessonName, hashOf, altOf, readHw, hwAll, hwId, dueTxt, padOf, keyFace, seen, ask, solHTML, previewPart, copyTxt, fullLink, sumM, marksTxt, scored, store, pct, KEYNAME, TYPE, IN_FRAME, now } = K;
-  const { SKILLS, LEARN, make, makeSet, markAll, unreadable, plain, lines } = S8, RELEASE = "12.1", ALL = Object.keys(LEARN), DAY = 864e5, ABC = "ABCDEFGH";
+  const { SKILLS, LEARN, make, makeSet, markAll, unreadable, plain, lines } = S8, RELEASE = "12.2", ALL = Object.keys(LEARN), DAY = 864e5, ABC = "ABCDEFGH";
   const lesOf = (s) => `${SKILLS[s].topic}.${SKILLS[s].lesson}`, know = (s) => LEARN[lesOf(s)].know.find((k) => k.skill === s), some = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const obj = (k) => { const x = load(k, {}); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; };
   /* days are counted from midnight on this device */

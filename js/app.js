@@ -497,7 +497,7 @@
   const HAND = S8.handin({ followUp, lessonName, page, load, save, esc, readHw, me, meDone, meCard, pct, fmt, ansOf, dueTxt, SKILLS, CLASSES });
 
   const EXTRA = S8.extra({ $, $$, app, over, load, save, list, page, go, esc, me, begin, beginExam, build, forSkill, skillPct, skillsOf, lessonName, hashOf, altOf, nextStep, readHw, hwAll, hwId, dueTxt, coversQ, placeOf, padOf, keyFace, seen, ask, solHTML, previewPart, copyTxt, fullLink, sumM, marksTxt, scored, store, answered, pct, KEYNAME, TYPE, IN_FRAME, FILE, altOpen, altWhere, altName, sealed: (t, n) => STUDY.sealed(t, n), now: () => ({ set, Q }) });
-  const STUDY = S8.study({ $, $$, app, over, load, save, list, page, go, esc, pct, skillPct, forSkill, skillsOf, lessonName, hashOf, altOf, nameOf, readHw, hwAll, hwId, hwMine, hwHash, sent, ask, coversQ, marksTxt, outOf, chooser, toPaper: (h) => toPaper(h), paperTop: (...x) => paperTop(...x), today: () => today(), TYPE, ABC, KEYS });
+  const STUDY = S8.study({ $, $$, app, over, load, save, list, page, go, esc, pct, skillPct, forSkill, skillsOf, lessonName, hashOf, altOf, nameOf, readHw, hwAll, hwId, hwMine, hwHash, sent, ask, coversQ, marksTxt, outOf, chooser, toPaper: (h) => toPaper(h), tidy: (h) => keep(h), paperTop: (...x) => paperTop(...x), today: () => today(), TYPE, ABC, KEYS });
 
   /* ---------- printing ---------- */
   const today = (t = Date.now()) => new Date(t).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" });
