@@ -4,7 +4,7 @@
 S8.extra = function (K) {
   "use strict";
   const { $, $$, app, over, load, save, list, page, go, esc, me, begin, beginExam, build, forSkill, skillPct, skillsOf, lessonName, hashOf, altOf, readHw, hwAll, hwId, dueTxt, padOf, keyFace, seen, ask, solHTML, previewPart, copyTxt, fullLink, sumM, marksTxt, scored, store, pct, KEYNAME, TYPE, IN_FRAME, now } = K;
-  const { SKILLS, LEARN, make, makeSet, markAll, unreadable, plain, lines } = S8, RELEASE = "12.2", ALL = Object.keys(LEARN), DAY = 864e5, ABC = "ABCDEFGH";
+  const { SKILLS, LEARN, make, makeSet, markAll, unreadable, plain, lines } = S8, RELEASE = "13", ALL = Object.keys(LEARN), DAY = 864e5, ABC = "ABCDEFGH";
   const lesOf = (s) => `${SKILLS[s].topic}.${SKILLS[s].lesson}`, know = (s) => LEARN[lesOf(s)].know.find((k) => k.skill === s), some = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const obj = (k) => { const x = load(k, {}); return x && typeof x === "object" && !Array.isArray(x) ? x : {}; };
   /* days are counted from midnight on this device */
@@ -54,15 +54,21 @@ S8.extra = function (K) {
     if (d === n) { const j = ALL.indexOf(id) + 1; id = ALL[j]; if (!id || tried(id)) return ""; n = LEARN[id].skills.length; d = 0; }
     return row(`Lesson ${id}: ${lessonName(id)}`, d ? `Carry on. You have tried ${d} of ${n} skills.` : "This lesson is next.", `<button class="prac" data-go="#lesson-${id}">Open</button>`);
   }
-  /* a reminder to save a copy of the scores: four weeks after the first score or the last copy */
+  /* a reminder to save a copy of the scores: four weeks after the first score or the last copy. Safari can delete what a site has saved after
+     7 days with no visit, so on iPhones, iPads and Macs with Safari it is one week, and there is a warning in the week before each holiday */
+  const UA = navigator.userAgent, APPLE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && (navigator.maxTouchPoints > 1 || (/Safari\//.test(UA) && !/Chrome|Chromium|Edg|Firefox/.test(UA))));
   function saveRow() {
-    const R = list("results"), b = obj("bk"), from = Math.max(b.at || 0, b.no || 0, R.length ? R[0].d : Infinity); if (R.length < 20 || Date.now() - from < 28 * DAY) return "";
-    return `<div class="hwrow"><span><b>Save a copy of your scores</b><small>Your scores are only in this browser. ${b.at ? `You last saved a copy on ${dayTxt(dayNo(b.at))}.` : "You have not saved a copy yet."}</small><button class="txtb tiny" data-bkno>Remind me in 4 weeks</button></span><button class="prac" data-bkgo>Save</button></div>`;
+    const R = list("results"), b = obj("bk"), T = dayNo(), last = R.length ? R[R.length - 1].d : 0; if (!R.length || last <= (b.at || 0)) return "";
+    const end = APPLE && R.length >= 5 ? HOLIDAYS.map(noOf).find((d) => d >= T && d - T < 7) : undefined, soon = end !== undefined && dayNo(b.at || 0) < end - 6 && dayNo(b.no || 0) < end - 6, gap = APPLE ? 7 : 28, from = Math.max(b.at || 0, b.no || 0, R[0].d);
+    if (!soon && (R.length < (APPLE ? 10 : 20) || Date.now() - from < gap * DAY)) return "";
+    const why = soon ? `School holidays start after ${dayTxt(end)}. Safari can delete your scores if you do not open this site for 7 days.` : APPLE ? "Safari can delete your scores if you do not open this site for 7 days." : "Your scores are only in this browser.";
+    return `<div class="hwrow"><span><b>Save a copy of your scores${soon ? " before the holidays" : ""}</b><small>${why} ${b.at ? `You last saved a copy on ${dayTxt(dayNo(b.at))}.` : "You have not saved a copy yet."}</small><button class="txtb tiny" data-bkno>${soon ? "Not now" : `Remind me in ${APPLE ? "1 week" : "4 weeks"}`}</button></span><button class="prac" data-bkgo>Save</button></div>`;
   }
+  const saveNote = () => (APPLE ? `<p style="margin-top:0"><b>Safari can delete your scores if you do not open this site for 7 days.</b> Save a copy each week and before every holiday.</p>` : "");
   function todo(s) {
     const L = []; [...Object.keys(S8.ALT).map((t) => `alt-${t}`), "exam"].forEach((id) => { const a = K.altOpen(id); if (a) L.push(row(`Finish your ${K.altName(id)}`, K.altWhere(a), `<button class="prac" data-altgo="${id}">${a.done ? "Mark it" : "Keep going"}</button>`)); });
     if (s && !s.done && !(s.hw && !s.sub) && !(s.exam && !s.sub)) L.push(row(`Finish your last set`, `${s.title}. You are up to question ${s.i + 1} of ${s.items.length}.`, `<button class="prac" data-go="#quiz">Keep going</button>`));
-    L.push(...hwRows(), ...planRows()); if (dueNow().length && obj("rev").d !== dayNo()) L.push(row("Today’s review", `${some(dueNow().slice(0, 4).length, "question")} from earlier lessons, so you do not forget them.`, `<button class="prac" data-review-go>Start</button>`));
+    L.push(...hwRows(), ...planRows(), s && s.catch && !s.done ? "" : K.catchRow()); if (dueNow().length && obj("rev").d !== dayNo()) L.push(row("Today’s review", `${some(dueNow().slice(0, 4).length, "question")} from earlier lessons, so you do not forget them.`, `<button class="prac" data-review-go>Start</button>`));
     if (!s || s.done) L.push(carryOn()); L.push(saveRow()); const H = L.filter(Boolean); return H.length ? `<section class="card todo" aria-label="To do"><h2>To do</h2>${H.join("")}</section>` : "";
   }
 
@@ -93,7 +99,7 @@ S8.extra = function (K) {
   }
   /* shown on the results page of a finished set */
   function afterSet(set) {
-    if (set.plan && set.done) planDone(set.plan); if (!set.rev || !set.items.every((x, i) => scored(set.res[i]))) return "";
+    if (set.plan && set.done) planDone(set.plan); if (set.catch && set.done && !set.sub) return K.catchDone(set); if (!set.rev || !set.items.every((x, i) => scored(set.res[i]))) return "";
     return `<h2 class="sec">When you will see these skills again</h2><div class="card">${[...new Set(set.items.map((x) => x[0]))].map((s) => { const x = schedule(s); return `<div class="srow"><div class="h"><b>${SKILLS[s].name}</b><span>${x ? `in ${gapTxt(x.gap)}` : ""}</span></div></div>`; }).join("")}</div>`;
   }
 
@@ -210,7 +216,7 @@ S8.extra = function (K) {
   const B = { s: "", mode: "sa", at: "eg", n: 0, q: null };
   function board(h) {
     const m = h.match(/^#board-(.+)$/); if (m) { const s = SKILLS[m[1]] ? m[1] : LEARN[m[1]] ? LEARN[m[1]].skills[0] : ""; if (s) Object.assign(B, { s, at: "eg", n: 0 }); } if (!B.s) B.s = LEARN["1.1"].skills[0]; const id = lesOf(B.s);
-    page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">Board view</h1><p class="lead">For teachers. Show a worked example one step at a time, then new questions. <button class="txtb" data-go="#homework">Set homework</button> &nbsp; <button class="txtb" data-go="#links">Lesson links</button></p>
+    page(`${K.teachBack}<h1 class="page">Board view</h1><p class="lead">For teachers. Show a worked example one step at a time, then new questions. <button class="txtb" data-go="#homework">Set homework</button> &nbsp; <button class="txtb" data-go="#links">Lesson links</button></p>
       <div class="bpick"><label class="fld"><span>Lesson</span><select id="bles">${COURSE.map((t) => `<optgroup label="Topic ${t.n}: ${esc(t.name)}">${ALL.filter((x) => x.split(".")[0] === String(t.n)).map((x) => `<option value="${x}" ${x === id ? "selected" : ""}>${x} ${esc(plain(lessonName(x)))}</option>`).join("")}</optgroup>`).join("")}</select></label><label class="fld"><span>Skill</span><select id="bsk">${LEARN[id].skills.map((s) => `<option value="${s}" ${s === B.s ? "selected" : ""}>${esc(plain(SKILLS[s].name))}</option>`).join("")}</select></label></div>
       <div class="boardv" id="bv"></div><p class="hnote">Press the space bar or the right arrow key for the next step. To open a lesson here from your lesson plan, add #board- and the lesson number to the site’s address, such as #board-${id}.</p>`);
     $("main").classList.add("wide"); $("#bles").onchange = (e) => { B.s = LEARN[e.target.value].skills[0]; B.at = "eg"; B.n = 0; board("#board"); }; $("#bsk").onchange = (e) => { B.s = e.target.value; B.at = "eg"; B.n = 0; drawB(); }; drawB();
@@ -239,5 +245,5 @@ S8.extra = function (K) {
     else if ("bkno" in d) { save("bk", Object.assign(obj("bk"), { no: Date.now() })); go("#home"); } else if ("bkgo" in d) { go("#scores"); setTimeout(() => { const b = $("#bsave"); if (b) b.scrollIntoView({ block: "center" }); }, 60); }
     else return false; return true;
   }
-  return { hintBox, helped, withHints, topicNote, lessonNote, todo, saw, searchBox, wireHome, afterSet, planCard, wirePlan, nextLesson, reportLink, mistakeTile, challengeRow, challengeTile, route, click };
+  return { saveNote, hintBox, helped, withHints, topicNote, lessonNote, todo, saw, searchBox, wireHome, afterSet, planCard, wirePlan, nextLesson, reportLink, mistakeTile, challengeRow, challengeTile, route, click };
 };

@@ -10,3 +10,5 @@ window.COURSE = [
 ];
 /* The end of year exam: 12 multiple choice questions, then 8 extended response questions. "from" says how many multiple choice questions come from each topic, and the topic of each extended response question. */
 window.EXAM = { name: "End of year exam", minutes: 60, reading: 10, mc: { n: 12, from: { 1: 3, 2: 3, 3: 2, 4: 2, 5: 1, 6: 1 } }, er: { marks: 37, from: [1, 2, 3, 4, 5, 5, 6, 6] } };
+/* The last school day of each term, from https://www.vic.gov.au/school-term-dates-and-holidays-victoria. Used to remind students with Safari to save their scores. Add new years here. */
+window.HOLIDAYS = ["2027-03-25", "2027-06-25", "2027-09-17", "2027-12-17", "2028-03-31", "2028-06-30", "2028-09-22", "2028-12-21"];

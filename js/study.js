@@ -2,28 +2,62 @@
    opens while homework is not finished. js/app.js calls S8.study once. Everything is saved on the student's device only. */
 S8.study = function (K) {
   "use strict";
-  const { $, $$, app, over, load, save, list, page, go, esc, pct, skillPct, forSkill, skillsOf, lessonName, hashOf, altOf, nameOf, readHw, hwAll, hwId, hwMine, hwHash, sent, ask, coversQ, marksTxt, outOf, chooser, toPaper, tidy, paperTop, today, TYPE, ABC, KEYS } = K;
+  const { learnHTML, begin, $, $$, app, over, load, save, list, page, go, esc, pct, skillPct, forSkill, skillsOf, lessonName, hashOf, altOf, nameOf, readHw, hwAll, hwId, hwMine, hwHash, sent, ask, coversQ, marksTxt, outOf, chooser, toPaper, tidy, paperTop, today, TYPE, ABC, KEYS } = K;
   const { SKILLS, LEARN, ALT, make, markAll, plain } = S8, IDS = Object.keys(LEARN), lesOf = (s) => `${SKILLS[s].topic}.${SKILLS[s].lesson}`, know = (s) => LEARN[lesOf(s)].know.find((k) => k.skill === s), some = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`, isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x), obj = (k) => { const x = load(k, {}); return isObj(x) ? x : {}; };
 
   /* ---------- skills map. It uses the recent score shown everywhere else, the last 15 questions. A skill needs 4 questions for a level ---------- */
   const LEVELS = [["new", "Not tried"], ["few", "Just started"], ["low", "Needs work"], ["mid", "Getting there"], ["top", "Strong"]], WORD = Object.fromEntries(LEVELS);
-  const levelOf = (s) => { const n = forSkill(s).length, p = skillPct(s); return !n ? "new" : n < 4 ? "few" : p < 50 ? "low" : p < 80 ? "mid" : "top"; };
+  /* Strong also needs 80% on the recent questions that were done without hints, and at least 4 of them */
+  const alone = (s) => { const R = forSkill(s).slice(-15).filter((r) => !r.h); return { n: R.length, p: pct(R.reduce((a, r) => a + r.m, 0), R.reduce((a, r) => a + r.of, 0)) }; }, strong = (s) => { const a = alone(s); return a.n >= 4 && a.p >= 80; };
+  const levelOf = (s) => { const n = forSkill(s).length, p = skillPct(s); return !n ? "new" : n < 4 ? "few" : p < 50 ? "low" : p < 80 || !strong(s) ? "mid" : "top"; };
   let only = "";
   function map() {
     const L = IDS.flatMap((id) => LEARN[id].skills).map((s) => ({ s, v: levelOf(s) })), n = (v) => L.filter((x) => x.v === v).length; if (only && !n(only)) only = "";
     const tile = ({ s, v }) => { const z = SKILLS[s], p = skillPct(s); return `<button class="mtile m-${v}" data-tile="${s}"><small>${lesOf(s)} Skill ${z.n}</small><b>${z.name}</b><span>${WORD[v]}${p === null ? "" : ` <em>${p}%</em>`}</span></button>`; };
     page(`<button class="back" data-go="#home">‹ All topics</button><h1 class="page">Skills map</h1><p class="lead">All ${L.length} skills. Press a skill to practise it or see its key rule.</p>
       <div class="mkey" role="group" aria-label="Show">${[["", `All ${L.length}`], ...LEVELS.map(([v, w]) => [v, `${w}: ${n(v)}`])].map(([v, w]) => `<button data-mapk="${v}" aria-pressed="${v === only}" ${v && !n(v) ? "disabled" : ""}>${v ? `<i class="m-${v}"></i>` : ""}${w}</button>`).join("")}</div>
-      <p class="hnote">Needs work is under 50%. Getting there is 50% to 79%. Strong is 80% or more. Scores use your last 15 questions, and a skill needs 4 questions to get a level.</p>
+      <p class="hnote">Needs work is under 50%. Getting there is 50% to 79%. Strong is 80% or more, and 80% or more on questions done without hints (at least 4). Scores use your last 15 questions, and a skill needs 4 questions to get a level.</p>
       ${COURSE.map((t) => { const l = L.filter((x) => SKILLS[x.s].topic === t.n && (!only || x.v === only)); return l.length ? `<h2 class="sec">Topic ${t.n}: ${t.name}</h2><div class="mgrid">${l.map(tile).join("")}</div>` : ""; }).join("")}`); $("main").classList.add("wide");
   }
   function openTile(s) {
     const z = SKILLS[s], n = forSkill(s).length, v = levelOf(s), id = lesOf(s), from = document.activeElement, close = () => { over.innerHTML = ""; document.removeEventListener("keydown", key); if (from && from.isConnected) from.focus(); }, key = (e) => { if (e.key === "Escape") close(); };
-    over.innerHTML = `<div class="shade"><div class="sheet" role="dialog" aria-modal="true" aria-label="Skill"><h2>${z.name}</h2><p>Lesson ${id}: ${lessonName(id)}</p><p><b>${WORD[v]}${n ? `, ${skillPct(s)}%` : ""}</b><br>${n ? `${some(n, "question")} done.` : "You have not tried this skill yet."}</p><p>${z.does}</p><div class="acts wrapx"><button class="go line" data-rule>Key rule</button><button class="go" data-do>Practise</button></div><div class="acts" style="margin-top:10px"><button class="go line" data-x>Close</button></div></div></div>`;
+    over.innerHTML = `<div class="shade"><div class="sheet" role="dialog" aria-modal="true" aria-label="Skill"><h2>${z.name}</h2><p>Lesson ${id}: ${lessonName(id)}</p><p><b>${WORD[v]}${n ? `, ${skillPct(s)}%` : ""}</b><br>${n ? `${some(n, "question")} done.` : "You have not tried this skill yet."}${v === "mid" && skillPct(s) >= 80 ? ` ${alone(s).n < 4 ? `Do ${4 - alone(s).n} more without hints to reach Strong.` : `You have ${alone(s).p}% without hints. Reach 80% to be Strong.`}` : ""}</p><p>${z.does}</p><div class="acts wrapx"><button class="go line" data-rule>Key rule</button><button class="go" data-do>Practise</button></div><div class="acts" style="margin-top:10px"><button class="go line" data-x>Close</button></div></div></div>`;
     $("[data-do]", over).focus(); document.addEventListener("keydown", key); over.onchange = null;
     over.onclick = (e) => { if (e.target.classList.contains("shade") || e.target.closest("[data-x]")) close(); else if (e.target.closest("[data-rule]")) { close(); openSkill(s); } else if (e.target.closest("[data-do]")) { close(); chooser(id, s); } };
   }
   function openSkill(s) { go("#lesson-" + lesOf(s)); setTimeout(() => { const d = $("#learn-" + s); if (d) { d.open = true; d.parentElement.scrollIntoView({ block: "start" }); } }, 60); }
+
+  /* ---------- catch up on a lesson after being away: rule, example, video and three questions for one skill at a time.
+     y8s_catch holds, for each lesson, the skills that are done and when ---------- */
+  const ASKS = 3, caught = (id) => { const x = obj("catch")[id]; return isObj(x) ? x : {}; }, leftIn = (id) => LEARN[id].skills.filter((s) => !caught(id)[s]);
+  function catchUp(id) {
+    if (!LEARN[id]) return go("#home"); const L = LEARN[id].skills, D = caught(id), left = leftIn(id), next = left[0], n = L.length - left.length, [t, l] = id.split(".");
+    page(`<button class="back" data-go="#lesson-${id}">‹ Lesson ${id}</button><h1 class="page">Catch up: ${lessonName(id)}</h1><p class="lead">Lesson ${id}. Do one skill at a time: read the rule and the example, watch the video if there is one, then do ${ASKS} questions.</p>
+      <div class="cup"><b>${n} of ${L.length} skills done</b><div class="bar"><i style="width:${100 * n / L.length}%"></i></div></div>
+      ${next ? "" : `<div class="card next"><h2>You have caught up</h2><p>Try mixed practice next. It checks that you can choose the right method.</p><button class="go navy" data-choose="" data-lesson="${id}">Mixed practice for Lesson ${l}</button></div>`}
+      ${L.map((s, i) => `<details class="fold" data-cu="${s}" ${s === next ? "open" : ""}><summary><span class="badge">${i + 1}</span><span>${SKILLS[s].name}</span><span class="pill ${D[s] ? "g" : s === next ? "y" : ""}">${D[s] ? "Done" : s === next ? "Do this now" : "Later"}</span></summary><div class="in">${learnHTML(s, id)}<button class="go" data-catch="${s}">${D[s] ? `Do ${ASKS} more questions` : `Do ${ASKS} questions`}</button></div></details>`).join("")}`);
+    if (next && n) $(`[data-cu="${next}"]`).scrollIntoView({ block: "start" });
+  }
+  function catchStart(s) { const id = lesOf(s); begin({ lesson: id, skills: [s], title: `Catch up: ${SKILLS[s].name}`, catch: id }, S8.makeSet([s], SKILLS[s].sa.length ? "sa" : "mc", ASKS)); }
+  /* at the end of the three questions: keep a record, then point to the next skill */
+  function catchDone(set) {
+    const id = set.catch; if (!LEARN[id]) return ""; const A = obj("catch"), s = set.skills[0]; if (!caught(id)[s]) { A[id] = { ...caught(id), [s]: Date.now() }; save("catch", A); }
+    const left = leftIn(id); return `<div class="card next" style="margin-top:12px"><h2>Catch up: ${LEARN[id].skills.length - left.length} of ${LEARN[id].skills.length} skills done</h2><p>${left.length ? `Next: ${SKILLS[left[0]].name}` : "That was the last skill in this lesson."}</p><button class="go navy" data-go="#catchup-${id}">${left.length ? "Go to the next skill" : "Finish catching up"}</button></div>`;
+  }
+  /* a lesson that has been started but not finished, for the home page */
+  function catchRow() {
+    const L = Object.keys(obj("catch")).filter((id) => LEARN[id] && Object.keys(caught(id)).length && leftIn(id).length).sort((a, b) => Math.max(...Object.values(caught(b))) - Math.max(...Object.values(caught(a))));
+    return L.length ? `<div class="hwrow"><span><b>Catch up on Lesson ${L[0]}</b><small>${LEARN[L[0]].skills.length - leftIn(L[0]).length} of ${some(LEARN[L[0]].skills.length, "skill")} done.</small></span><button class="prac" data-go="#catchup-${L[0]}">Keep going</button></div>` : "";
+  }
+
+  /* ---------- one page for teachers, with every teacher tool. Students do not see a button for it ---------- */
+  function teacherPage() {
+    const n = sent().length, tile = (h, t, d) => `<button class="tile" data-go="${h}"><b>${t}</b><span class="d">${d}</span></button>`;
+    page(`<button class="back" data-go="#home">‹ Student home page</button><h1 class="page">Teacher page</h1><p class="lead">Bookmark this page. Students do not see a link to it, but it is not locked.</p>
+      <h2 class="sec">Homework</h2><div class="grid">${tile("#homework", "Set homework", `Choose skills and get a link for your students.${n ? ` ${n} set in this browser so far.` : ""}`)}${tile("#class", "Homework results", "See marks from the Excel file, and enter marks from paper.")}</div>
+      <h2 class="sec">In class</h2><div class="grid">${tile("#board", "Board view", "Worked examples one step at a time, then new questions, in large print.")}${tile("#links", "Lesson and catch-up links", "Copy links for lesson plans and for students who are away.")}</div>
+      <h2 class="sec">Check the questions</h2><div class="grid">${tile("#preview", "Question preview", "One example of every question type, with answers and what earns each mark.")}${tile("#map", "Skills map", "All the skills on one page. The colours show scores from this browser.")}</div>`);
+  }
 
   /* ---------- revision sheet: s is the skills chosen, n the student's notes, eg and fig are the worked examples and pictures ---------- */
   const NOTE = 600; let place = "exam";
@@ -102,7 +136,7 @@ S8.study = function (K) {
   document.addEventListener("keydown", (e) => { if (!$("#hb") || !["ArrowRight", "ArrowLeft", " "].includes(e.key) || (e.key === " " && e.target.closest("button,a") && !e.target.closest("[data-hbnext]"))) return; e.preventDefault(); $(e.key === "ArrowLeft" ? "[data-hbprev]" : "[data-hbnext]").click(); });
 
   /* ---------- a copy of everything on this device, apart from the name, class and teacher ---------- */
-  const MORE = ["mk", "ch", "hw", "hws", "alts", "plan", "ref"];
+  const MORE = ["mk", "ch", "hw", "hws", "alts", "plan", "ref", "catch"];
   const copyOut = () => { const d = { app: "y8s", version: 2, saved: new Date().toISOString() }; [...KEYS, ...MORE].forEach((k) => { d[k] = load(k, null); }); return d; };
   const num = (x) => (Number.isFinite(x) ? x : 0), flat = (x, f) => Object.fromEntries(Object.entries(isObj(x) ? x : {}).filter(([k, v]) => /^\d+$/.test(k) && f(v)));
   /* read a saved set from a file. Marks are worked out again, apart from the ones that a student gave. Null if anything is wrong with it */
@@ -114,7 +148,7 @@ S8.study = function (K) {
       const s = { lesson: x.lesson, skills: [...new Set(items.map((z) => z[0]))], title: esc(plain(x.title).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')).slice(0, 200), items, ans, res, i: Math.floor(x.i), done: !!x.done };
       ["home", "rev", "wait"].forEach((k) => { if (x[k]) s[k] = true; }); ["id0", "uid", "start", "seen", "handed", "at", "reading"].forEach((k) => { if (Number.isFinite(x[k])) s[k] = x[k]; }); s.redone = flat(x.redone, (v) => v === "right" || v === "part"); s.flags = flat(x.flags, (v) => v === 1);
       s.hints = Object.fromEntries(Object.entries(flat(x.hints, isObj)).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([a, b]) => /^(r|\d)$/.test(a) && Number.isInteger(b)))])); if (isObj(x.plan) && altOf(x.plan.id) && /^[\d-]{10}$/.test(x.plan.day)) s.plan = { id: x.plan.id, day: x.plan.day };
-      if (x.exam) { if (!altOf(x.lesson) || !altOf(x.lesson).mc || !s.uid || !s.start) return null; s.exam = true; s.split = Math.min(n, Math.max(0, Math.floor(num(x.split)))); if (Array.isArray(x.used)) s.used = x.used.filter(Number.isFinite); }
+      if (LEARN[x.catch] && x.lesson === x.catch && !x.exam && !x.hw) s.catch = x.catch; if (x.exam) { if (!altOf(x.lesson) || !altOf(x.lesson).mc || !s.uid || !s.start) return null; s.exam = true; s.split = Math.min(n, Math.max(0, Math.floor(num(x.split)))); if (Array.isArray(x.used)) s.used = x.used.filter(Number.isFinite); }
       if (x.hw) { const h = readHw(x.hw.hash), code = String(x.hw.code || ""); if (!h || h.qs.length !== n || h.qs.some((q, i) => q.type !== items[i][1])) return null; s.hw = { id: hwId(h), hash: h.hash, due: h.due, code: /^[a-z0-9_.-]+$/i.test(code) && readHw(`#hw/0/${code}/x`) ? code : h.id }; }
       return s;
     } catch (e) { return null; }
@@ -132,13 +166,14 @@ S8.study = function (K) {
     const A = obj("alts"); Object.values(isObj(d.alts) ? d.alts : {}).forEach((x) => { const s = cleanSet(x); if (s && s.exam && better(s, A[s.lesson])) A[s.lesson] = s; }); save("alts", A);
     const mine = load("set", null), s = d.set && !d.set.exam && !d.set.hw ? cleanSet(d.set) : null; if (s && !s.done && (!mine || mine.done)) save("set", s);
     const P = obj("plan"); Object.entries(isObj(d.plan) ? d.plan : {}).forEach(([id, x]) => { if (altOf(id) && !P[id] && isObj(x)) P[id] = x; }); save("plan", P);
+    const U = obj("catch"); Object.entries(isObj(d.catch) ? d.catch : {}).forEach(([id, x]) => { if (LEARN[id] && isObj(x)) U[id] = Object.assign(Object.fromEntries(LEARN[id].skills.filter((s) => Number.isFinite(x[s])).map((s) => [s, x[s]])), isObj(U[id]) ? U[id] : {}); }); save("catch", U);
     if (isObj(d.ref)) { const was = sheet(), all = load("ref", null); save("ref", d.ref); const f = sheet(); save("ref", { s: [...new Set([...was.s, ...f.s])], n: { ...f.n, ...was.n }, eg: all ? was.eg : f.eg, fig: all ? was.fig : f.fig }); }
     return n;
   }
 
   function route(h) {
-    let m; if (h === "#map") map(); else if ((m = h.match(/^#revision(?:-(alt-[1-7]|exam))?$/))) revision(m[1]); else if (h.startsWith("#board/")) hwBoard(h); else if ((m = h.match(/^#question-([a-z0-9_]+)\.([0-9a-z]{1,7})$/i))) questionPage(m[1], parseInt(m[2], 36)); else return false; return true;
+    let m; if (h === "#map") map(); else if (h === "#teacher") teacherPage(); else if ((m = h.match(/^#catchup-(\d+\.\d+)$/))) catchUp(m[1]); else if ((m = h.match(/^#revision(?:-(alt-[1-7]|exam))?$/))) revision(m[1]); else if (h.startsWith("#board/")) hwBoard(h); else if ((m = h.match(/^#question-([a-z0-9_]+)\.([0-9a-z]{1,7})$/i))) questionPage(m[1], parseInt(m[2], 36)); else return false; return true;
   }
-  function click(d) { if (d.mapk !== undefined) { only = d.mapk; const y = window.scrollY; map(); window.scrollTo(0, Math.min(y, document.body.scrollHeight)); $(`[data-mapk="${only}"]`).focus({ preventScroll: true }); } else if (d.tile) openTile(d.tile); else return false; return true; }
-  return { route, click, sealed, boardOf, copyOut, copyIn };
+  function click(d) { if (d.mapk !== undefined) { only = d.mapk; const y = window.scrollY; map(); window.scrollTo(0, Math.min(y, document.body.scrollHeight)); $(`[data-mapk="${only}"]`).focus({ preventScroll: true }); } else if (d.tile) openTile(d.tile); else if (d.catch) catchStart(d.catch); else return false; return true; }
+  return { catchRow, catchDone, route, click, sealed, boardOf, copyOut, copyIn };
 };

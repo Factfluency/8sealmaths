@@ -19,7 +19,7 @@
   const wide = (p) => Math.max(...p.B.map((b) => (b.leaf !== undefined ? Math.max(5, b.leaf.length * 1.5) : String(b.r).replace(/<[^>]+>/g, "").length + (/class="fr"/.test(b.r) ? 1 : 0))));
   /* the boxes. k: number of the part. r: true after marking */
   function html(p, a, k, r) {
-    const L = read(p, a) || p.B.map(() => ""), w = Math.min(9, Math.max(2.8, wide(p) * 0.62 + 1.1)), num = p.B.every((b) => b.leaf !== undefined || Number.isInteger(b.v)) && !p.frac;
+    const L = read(p, a) || p.B.map(() => ""), w = Math.min(9, Math.max(2.8, wide(p) * 0.62 + 1.1)), num = p.B.every((b) => b.leaf !== undefined || (Number.isInteger(b.v) && b.v >= 0)) && !p.frac;
     const box = (i, st = "") => `<input class="fi${r ? (right(p.B[i], L[i]) ? " right" : " wrong") : ""}" style="width:${w.toFixed(1)}em${st}" data-p="${k}" data-b="${i}" value="${esc(L[i])}" ${r ? "disabled" : ""} autocomplete="off" autocapitalize="off" spellcheck="false" ${num ? 'inputmode="numeric"' : ""} aria-label="Box ${i + 1}: ${esc(p.B[i].n || "missing number")}">`;
     if (p.rows) return cells(p, (i) => box(i)); const s = p.fig(p.B.map(() => undefined), true), [, W, H] = s.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).map(Number);
     return `<div class="figin" style="max-width:${Math.round(W * 1.3)}px">${s.replace(/max-width:\d+px/, "max-width:none")}${p.at().map(([x, y], i) => box(i, `;left:${(100 * x / W).toFixed(2)}%;top:${(100 * y / H).toFixed(2)}%`)).join("")}</div>`;

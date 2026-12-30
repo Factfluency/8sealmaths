@@ -194,7 +194,7 @@
   const UNITS = /(?:%|°[ct]?|(?:square|cubic)?(?:mm|cm|km|kg|m|s|seconds|minutes|min|metres|meters|centimetres|inches|in|years|litres|times|tiles|hours|days|months|km\/h|m\/s|kmh|l|ml|kl|gl|ha|hectares|g|grams|turns|laps|bags|tonnes|doses|movies|nanoseconds|cups|trips|tiles|tins|photos|ohms|kw|units|joules|builders|painters|gardeners|pumps|people|students|members|pages|degrees)(?:2|3|²|³|\^2|\^3)?)$/;
   function read(input) {
     let s = String(input === undefined || input === null ? "" : input).toLowerCase().replace(/[\u2212\u2013\u2014]/g, "-").replace(/(\d),(?=\d{3}(\D|$))/g, "$1").replace(/[\s$]/g, "").replace(/\+\/?-/g, "±").replace(/sqrt|root/g, "√");
-    s = s.replace(/\((\d+(?:\.\d+)?)\)/g, "$1").replace(/^[a-z]=/, "").replace(/(and|or|,|;)[a-z]=/g, "$1"); if (!s) return { empty: true };
+    s = s.replace(/\((\d+(?:\.\d+)?)\)/g, "$1").replace(/^[a-z]?=/, "").replace(/(and|or|,|;)[a-z]=/g, "$1"); if (!s) return { empty: true };
     const parts = s.split(/and|or|,|;/).map((x) => { const t = x.replace(UNITS, ""); return t; });
     const out = []; let plus = false;
     for (let p of parts) { if (p.startsWith("±")) { const o = readOne(p.slice(1)); if (!o) return null; plus = true; out.push(o, Object.assign({}, o, { v: -o.v })); } else { const o = readOne(p); if (!o) return null; out.push(o); } }
@@ -322,19 +322,22 @@
   const plain = (h) => String(h || "").replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   const sig = (q) => q.type + "|" + plain(q.stim) + "|" + q.parts.map((p) => plain(p.prompt) + "=" + plain(p.right || p.model)).join("|");
   /* n questions of one mode from some skills. Works through every type before repeating one, and never shows a question twice. */
-  function makeSet(skills, mode, n, seen = new Set()) {
+  const harder = (s, mode) => SKILLS[s][mode].filter((g) => (g.lv || 1) > 1);
+  function makeSet(skills, mode, n, seen = new Set(), hard = false) {
+    /* hard: only level 2 and 3 questions. A skill with none in this mode is left out, unless no skill has any */
+    if (hard) { const H = skills.filter((s) => harder(s, mode).length); if (H.length) skills = H; else hard = false; } const types = (s) => (hard ? harder(s, mode) : SKILLS[s][mode]).map((g) => g.id);
     setSeed(newSeed()); const by = skills.map((s) => ({ s, bag: [] })), out = [], order = []; let last = "";
     while (order.length < n) order.push(...shuffle(by)); order.length = n;
     for (let i = 1; i < n; i++) if (order[i] === order[i - 1] && by.length > 1) { const j = order.findIndex((x, k) => k > i && x !== order[i]); if (j > 0) [order[i], order[j]] = [order[j], order[i]]; }
     for (const b of order) {
-      setSeed(newSeed()); if (!b.bag.length) { b.bag = shuffle(SKILLS[b.s][mode].map((g) => g.id)); if (b.bag.length > 1 && b.bag[0] === last) b.bag.push(b.bag.shift()); }
-      let type = b.bag.shift(), q; const all = SKILLS[b.s][mode].map((g) => g.id); for (let t = 0; t < 240; t++) { if (t && t % 40 === 0) type = all[(all.indexOf(type) + 1) % all.length]; q = make(b.s, type, newSeed()); if (!seen.has(sig(q)) && !(t < 15 && q.ctx && out.some((x) => x.ctx === q.ctx))) break; } last = type;
+      setSeed(newSeed()); if (!b.bag.length) { b.bag = shuffle(types(b.s)); if (b.bag.length > 1 && b.bag[0] === last) b.bag.push(b.bag.shift()); }
+      let type = b.bag.shift(), q; const all = types(b.s); for (let t = 0; t < 240; t++) { if (t && t % 40 === 0) type = all[(all.indexOf(type) + 1) % all.length]; q = make(b.s, type, newSeed()); if (!seen.has(sig(q)) && !(t < 15 && q.ctx && out.some((x) => x.ctx === q.ctx))) break; } last = type;
       seen.add(sig(q)); out.push(q);
     }
     return skills.length === 1 ? out.map((q, i) => [q.lv, i, q]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]) : out;
   }
   function like(q, seen = new Set()) { let x; for (let t = 0; t < 60; t++) { x = make(q.skill, q.type, newSeed()); if (sig(x) !== sig(q) && !seen.has(sig(x))) break; } return x; }
 
-  root.S8 = { KINDS, sub, rule, rr, rrH, setSeed, newSeed, rand, rnd, pick, shuffle, rd, fmt, v, sq, root2, frac, correctTo, isSq, lines, steps, esc, fig, rightTri, num, exact, pm, sel, txt, item, mc, mcNum, read, unreadable, mark, markAll, SKILLS, MODES, addSkill, make, makeSet, like, sig, plain, LEARN: {}, ALT: {}, gcd, simp, canon, term, sumH, surdH, surdV, pw, rootN, rec, algH, mono, pfH, sciH, surd, alg, pf, sci, readSurd, readAlg, readPf, readSci, MINUS };
+  root.S8 = { KINDS, sub, rule, rr, rrH, setSeed, newSeed, rand, rnd, pick, shuffle, rd, fmt, v, sq, root2, frac, correctTo, isSq, lines, steps, esc, fig, rightTri, num, exact, pm, sel, txt, item, mc, mcNum, read, unreadable, mark, markAll, SKILLS, MODES, addSkill, make, makeSet, harder, like, sig, plain, LEARN: {}, ALT: {}, gcd, simp, canon, term, sumH, surdH, surdV, pw, rootN, rec, algH, mono, pfH, sciH, surd, alg, pf, sci, readSurd, readAlg, readPf, readSci, MINUS };
   if (typeof module !== "undefined" && module.exports) module.exports = root.S8;
 })(typeof window !== "undefined" ? window : globalThis);
